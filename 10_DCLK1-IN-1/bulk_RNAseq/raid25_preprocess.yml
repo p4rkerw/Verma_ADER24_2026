@@ -1,0 +1,13 @@
+# Unpinned setup specification: resolve current compatible channel packages.
+# After installation, export a separate resolved specification and explicit lock.
+name: raid25_preprocess
+channels:
+  - conda-forge
+  - bioconda
+  - nodefaults
+dependencies:
+  - fastp
+  - star
+  - salmon
+  - samtools
+  - multiqc

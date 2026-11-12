@@ -1,0 +1,360 @@
+<style>
+#dash-root { --dash-gutter: var(--cds-pad-lg); }
+.cx { font-family: var(--font-anthropic-sans); color: var(--color-fg); }
+.cx h1 { font-family: var(--font-anthropic-serif); font-weight: 400; font-size: var(--cds-font-size-title); margin: 0 0 var(--cds-gap-xs); }
+.cx h2 { font-size: var(--cds-font-size-heading); font-weight: var(--cds-font-weight-medium); margin: var(--cds-gap-lg) 0 var(--cds-gap-sm); }
+.cx h3 { font-size: var(--cds-font-size-body); font-weight: var(--cds-font-weight-medium); margin: 0 0 var(--cds-gap-xs); }
+.cx .lede { color: var(--color-fg-muted); margin: 0 0 var(--cds-gap-md); max-width: 70rem; }
+.cx .note { color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); margin: 0 0 var(--cds-gap-sm); }
+.cx .controls { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm) var(--cds-gap-md); align-items: end; margin-bottom: var(--cds-gap-md); }
+.cx .controls label { display: flex; flex-direction: column; font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); gap: 2px; }
+.cx select, .cx input[type=search] { font: inherit; font-size: var(--cds-font-size-body); color: var(--color-fg); background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: 4px 8px; }
+.cx .tabs { display: flex; flex-wrap: wrap; gap: var(--cds-gap-xs); border-bottom: 1px solid var(--color-border-line); margin-bottom: var(--cds-gap-md); }
+.cx .tabs button { font: inherit; background: none; border: none; border-bottom: 2px solid transparent; padding: 6px 10px; color: var(--color-fg-muted); cursor: pointer; }
+.cx .tabs button[aria-selected=true] { color: var(--color-fg); border-bottom-color: var(--color-fg); }
+.cx .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr)); gap: var(--cds-gap-md); }
+.cx .card { background: var(--color-panel); border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); padding: var(--cds-pad-lg); min-width: 0; }
+.cx .card.wide { grid-column: 1 / -1; }
+.cx .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: var(--cds-gap-md); margin-bottom: var(--cds-gap-md); }
+.cx .kpi .v { font-family: var(--font-anthropic-serif); font-size: var(--cds-font-size-title); font-variant-numeric: tabular-nums; }
+.cx .kpi .l { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); }
+.cx .kpi .s { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); font-variant-numeric: tabular-nums; }
+.cx .chart { position: relative; min-height: 220px; }
+.cx .tip { position: absolute; pointer-events: none; background: var(--cds-surface-popover); border: 1px solid var(--cds-border); border-radius: var(--cds-radius); box-shadow: var(--cds-shadow-popover); padding: var(--cds-pad-xs) var(--cds-pad-sm); font-size: var(--cds-font-size-caption); white-space: nowrap; z-index: 5; display: none; }
+.cx .tip .t { color: var(--cds-text-secondary); }
+.cx .tbl { max-height: 28rem; overflow: auto; }
+.cx table { border-collapse: collapse; width: 100%; font-size: var(--cds-font-size-caption); font-variant-numeric: tabular-nums; }
+.cx th { position: sticky; top: 0; background: var(--color-panel); text-align: left; font-weight: var(--cds-font-weight-medium); border-bottom: 1px solid var(--color-border-line); padding: 4px 6px; cursor: pointer; white-space: nowrap; }
+.cx td { padding: 3px 6px; border-bottom: 1px solid var(--cds-chart-grid); white-space: nowrap; }
+.cx td.num, .cx th.num { text-align: right; }
+.cx .legend { display: flex; flex-wrap: wrap; gap: var(--cds-gap-sm); font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); margin-bottom: var(--cds-gap-xs); }
+.cx .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+.cx .pane[hidden] { display: none; }
+.cx .seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--color-border-line); border-radius: var(--cds-radius); overflow: hidden; }
+.cx .seg button { font: inherit; font-size: var(--cds-font-size-caption); background: var(--color-panel); color: var(--color-fg-muted); border: none; border-right: 1px solid var(--color-border-line); padding: 4px 10px; cursor: pointer; }
+.cx .seg button:last-child { border-right: none; }
+.cx .seg button[aria-pressed=true] { background: var(--color-fg); color: var(--color-bg); }
+.cx .seg-l { font-size: var(--cds-font-size-caption); color: var(--color-fg-muted); align-self: center; }
+.cx .method { max-width: 70rem; font-size: var(--cds-font-size-body); line-height: 1.5; }
+.cx .method li { margin-bottom: var(--cds-gap-xs); }
+.cx [data-dash-source-state=refreshing] { opacity: .5; transition: opacity var(--cds-dur-slow); }
+.cx [data-dash-source-state=empty] { color: transparent; }
+.cx .fail { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 120px; color: var(--color-fg-muted); font-size: var(--cds-font-size-caption); }
+.cx .fail::before { content: ""; width: .375rem; height: .375rem; border-radius: 50%; background: var(--color-bad); }
+.cx select:disabled { opacity: .45; cursor: not-allowed; }
+</style>
+<div class="cx">
+  <h1>Somatic CNA explorer</h1>
+  <p class="lede" id="takeaway"><span id="tk-model">Call set: CHASM chromosome dispersion, padj &lt; 0.001. chrY excluded, ADER24 chr10/12 flagged unreliable. </span><span data-source="ws_state_celltype" data-field="pct_any_cna" data-where="key=ADER24%7Cautosomes%7Call%7Call%7CALL" class="dash-skeleton" id="tk-ader">—</span><span>% of ADER24 (DEFND-seq) cells and </span><span data-source="ws_state_celltype" data-field="pct_any_cna" data-where="key=RAID25%7Cautosomes%7Call%7Call%7CALL" class="dash-skeleton" id="tk-raid">—</span><span>% of RAID25 (Multiome) cells carry at least one autosomal whole-chromosome call. The other tabs compare models.</span></p>
+  <div class="controls">
+    <label>Model<select id="c-model"></select></label>
+    <label>Compare with<select id="c-compare"></select></label>
+    <label>padj threshold<select id="c-padj"><option value="0.001">padj &lt; 0.001 (primary)</option><option value="0.05">padj &lt; 0.05</option><option value="1e-06">padj &lt; 1e-6</option></select></label>
+    <label>Study<select id="c-study" class="study-sel"></select></label>
+    <label>Chaotic / partial cells<select id="c-chaos"><option value="include">included</option><option value="exclude">excluded</option></select></label>
+    <label>Call model (Prevalence, Fragment distributions, Genes, TF motifs)<select id="c-cmodel"><option value="v1">CHASM chromosome dispersion (default)</option><option value="v3">v3 NB model</option><option value="v2">v2 factor model</option><option value="v3seg">v3 NB model + RAID25 wavelet segmental losses</option><option value="v1seg">CHASM chromosome dispersion + RAID25 wavelet segmental losses</option><option value="v1dc">CHASM chromosome dispersion, depletion-corrected (losses only, exploratory)</option></select></label>
+    <span class="seg-l" id="l-cpadj">padj</span><div class="seg" id="c-cpadj" role="group" aria-label="padj threshold"><button data-v="0.001">&lt; 0.001</button><button data-v="0.05">&lt; 0.05</button></div>
+  </div>
+  <p class="note" id="n-fixed"></p>
+  <p class="note" id="n-cmodel"></p>
+  <p class="note" id="n-chaos" hidden style="color:var(--color-bad)"></p>
+  <div class="tabs" role="tablist">
+    <button role="tab" data-tab="ws" id="tab-ws">Prevalence</button>
+    <button role="tab" data-tab="dens" id="tab-dens">Fragment distributions</button>
+    <button role="tab" data-tab="mix" id="tab-mix">Estimated prevalence</button>
+    <button role="tab" data-tab="seg" id="tab-seg">Sub-chromosomal</button>
+    <button role="tab" data-tab="chry" id="tab-chry">chrY</button>
+    <button role="tab" data-tab="prev" id="tab-prev">Model comparison</button>
+    <button role="tab" data-tab="rna" id="tab-rna">RNA dosage</button>
+    <button role="tab" data-tab="genes" id="tab-genes">Genes</button>
+    <button role="tab" data-tab="motifs" id="tab-motifs">TF motifs</button>
+    <button role="tab" data-tab="calib" id="tab-calib">Calibration &amp; GC</button>
+    <button role="tab" data-tab="methods" id="tab-methods">Methods</button>
+  </div>
+  <div id="panes"></div>
+</div>
+
+<template id="t-ws"><section class="pane" id="ws">
+  <p class="note">Calls from the Call model selector above; the Model / Compare / CHASM threshold controls do not apply here. The Study control above sets the study for the chromosome chart. Files: chasm/cna_analysis/v1_working/tables[_v2 | _v2p05][_nochaos]/.</p>
+  <div class="controls">
+    <label>Chromosomes for burden and cell-level metrics<select id="c-wcset"><option value="autosomes">autosomes (chr1–20)</option><option value="chrX">sex chromosomes (chrX; chrY excluded)</option><option value="all">all chromosomes (chr1–20 + X)</option></select></label>
+    <label>chr10/12 for per-rat statistics<select id="c-whand"><option value="reliable">per-study default (ADER24 without, RAID25 with)</option><option value="excl">excluded in both studies</option><option value="incl">included in both studies</option></select></label>
+  </div>
+  <div class="kpis">
+    <div class="card kpi"><div class="l" id="w1l">ADER24 cells with any call</div><div class="v"><span data-source="ws_state_celltype" data-field="pct_any_cna" id="w1">—</span>%</div><div class="s"><span data-source="ws_state_celltype" data-field="n_cells" id="w1n">—</span> cells, 16 rats; chr10/12 excluded</div></div>
+    <div class="card kpi"><div class="l" id="w2l">RAID25 cells with any call</div><div class="v"><span data-source="ws_state_celltype" data-field="pct_any_cna" id="w2">—</span>%</div><div class="s"><span data-source="ws_state_celltype" data-field="n_cells" id="w2n">—</span> cells, 6 rats</div></div>
+    <div class="card kpi"><div class="l" id="w3l">Both studies, chr10/12 included</div><div class="v"><span data-source="ws_state_celltype" data-field="pct_any_cna" id="w3">—</span>%</div><div class="s"><span data-source="ws_state_celltype" data-field="n_cells" id="w3n">—</span> cells; includes flagged ADER24 calls</div></div>
+    <div class="card kpi"><div class="l" id="w5l">Both studies, chr10/12 excluded</div><div class="v"><span data-source="ws_state_celltype" data-field="pct_any_cna" id="w5">—</span>%</div><div class="s"><span data-source="ws_state_celltype" data-field="n_cells" id="w5n">—</span> cells</div></div>
+  </div>
+  <div class="grid">
+    <div class="card wide"><h3 id="h-wmix">Called vs estimated one-copy prevalence</h3><p class="note">Per-cell calls miss most one-copy events. The mixture estimate counts them without calling cells: within each group, the selected model's residuals (v3 mixture for v3 call sets, v2 mixture otherwise) are fitted as neutral + one-copy loss (×0.5 reads) + one-copy gain (×1.5) + broad extreme components (complete losses, chaotic cells), and the one-copy weights are the estimated prevalence (% of cell × chromosome); hover for the 95% CI (spread across rats). The estimate is an upper bound: non-copy-number tails of the neutral distribution can be absorbed by the one-copy components. See the Estimated prevalence tab for calibration.</p>
+      <div class="controls"><label>Study<select id="c-wmstudy" class="study-sel"></select></label><label>Event<select id="c-wmstate"><option value="loss">one-copy loss</option><option value="gain">one-copy gain</option></select></label><label>By<select id="c-wmby"><option value="chrom">chromosome (all celltypes)</option><option value="celltype">celltype (autosomes)</option></select></label></div>
+      <div class="legend" id="lg-wmix"></div><div class="chart" id="ch-wmix" data-source="ws_mix_prev"></div></div>
+    <div class="card wide"><h3 id="h-wchrom">Calls by chromosome</h3><p class="note">% of cells called gain (up) or loss (down), for the chromosome set chosen above. Hollow bars = flagged unreliable (ADER24 chr10/12; pooled chr10/12 when both studies include them). Compare by puts the two factor levels side by side (first level filled, second hollow; ADER24 only — RAID25 rats are all adenine-fed males); the other filter still applies.</p>
+      <div class="controls"><label>Diet<select id="c-wdiet"><option value="all">all rats</option><option value="control">control</option><option value="adenine">adenine</option></select></label><label>Sex<select id="c-wsex"><option value="all">both sexes</option><option value="F">female</option><option value="M">male</option></select></label><label>Compare by<select id="c-wcby"><option value="">none</option><option value="diet">diet (control vs adenine, side by side)</option><option value="sex">sex (female vs male, side by side)</option></select></label></div>
+      <div class="legend" id="lg-wchrom"></div><div class="chart" id="ch-wchrom" data-source="ws_chrom_rates"></div></div>
+    <div class="card wide" id="card-wb"><h3 id="h-wb">Calls by sex and cell CNA state</h3><p class="note">% of cells with any gain or loss over chr1–20, optionally with the sex chromosomes (chrX) and chrY (a cell with calls on several chromosomes counts once in "any call"; in the gain and loss bars a cell with both counts in each). chrY: loss of Y (LOY) calls of the rat chrY model in testable male nuclei (chasm/chrY_rat), the same under every call model; chrY gains are not used (no RNA support), and females have no chrY. chr10/12 follow the study option (ADER24 without, RAID25 with; both-studies options with or without). Study, diet and sex below apply to every chart in this card.</p>
+      <div class="controls"><label>Study<select id="c-wbstudy" class="study-sel"></select></label><label>Diet<select id="c-wbdiet"><option value="all">all rats</option><option value="control">control</option><option value="adenine">adenine</option></select></label><label>Sex (celltype charts)<select id="c-wbsex"><option value="all">both sexes</option><option value="F">female</option><option value="M">male</option></select></label>
+        <span class="seg-l">Sex chromosomes (chrX)</span><div class="seg" id="c-sxx" role="group" aria-label="include chrX"><button data-v="off">excluded</button><button data-v="on">included</button></div>
+        <span class="seg-l">chrY (loss of Y)</span><div class="seg" id="c-sxy" role="group" aria-label="include chrY"><button data-v="off">excluded</button><button data-v="on">included</button></div></div>
+      <div class="grid">
+        <div><h3>By sex</h3><div class="legend" id="lg-wbsex"></div><div class="chart" id="ch-wbsex" data-source="ws_sx_state"></div></div>
+        <div><h3>Per rat</h3><div class="legend" id="lg-wbrat"></div><div class="chart" id="ch-wbrat" data-source="ws_sx_library"></div></div>
+      </div>
+      <h3 id="h-wbct">By celltype</h3><div class="legend" id="lg-wbct"></div><div class="chart" id="ch-wbct" data-source="ws_sx_state"></div>
+      <div class="tbl"><table id="tb-wb" data-source="ws_sx_state" data-row-key="key"></table></div>
+      <h3 id="h-wstate" style="margin-top:24px">Cell CNA state by celltype</h3><p class="note">Each celltype's cells split into gain only, loss only, or both (bar length = any call, the total burden), over the chromosomes chosen above. Compare by puts one bar per factor level side by side within each celltype, with * / NS from per-rat tests across celltypes (assay needs a both-studies option, treatment needs RAID25). Celltypes with fewer than 50 cells hidden.</p>
+      <div class="controls"><label>Show<select id="c-wsshow"><option value="stack">state (gain only / loss only / both)</option><option value="pct_any_cna">any call (total burden)</option><option value="pct_any_gain">any gain</option><option value="pct_any_loss">any loss</option></select></label>
+        <span class="seg-l">Compare by</span><div class="seg" id="c-wsby" role="group" aria-label="Compare by"><button data-v="">none</button><button data-v="diet">diet</button><button data-v="sex">sex</button><button data-v="assay">assay (DEFND-seq vs Multiome)</button><button data-v="age">age</button><button data-v="treatment">treatment</button></div></div>
+      <div class="legend" id="lg-wstate"></div><div class="chart" id="ch-wstate" data-source="ws_sx_state ws_sx_factor"></div>
+      <div class="tbl"><table id="tb-wstate" data-source="ws_sx_state" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-wenr">Celltype × chromosome</h3><p class="note">Calls from the selected call model. Metrics: <b>enrichment</b> = log2 observed / expected calls, expected = call rate among cells of the same library, chromosome and read-depth bin (removes celltype depth differences); <b>% of cells called</b>; <b>excess calls</b> = (observed − expected) as % of the celltype's cells; <b>% of rats above expected</b> (per-rat consistency of the enrichment); <b>share of the celltype's calls</b> on each chromosome, as % of its calls over the chromosomes shown (chromosome preference within the celltype). Each column is one chromosome, and only the chromosomes shown are counted (chr1–20, chr10/12, chrX and chrY per their toggles). chrY (LOY) = loss-of-Y calls of the rat chrY model in testable male nuclei only (females have no chrY), expected = LOY rate of the same library and read-depth bin; the same under every call model; chrY gains are not used (no RNA support), so the chrY column is empty when State = gain and equals LOY for "any". Library × celltype groups with ≥ 20 cells; enrichment shown where expected ≥ 1 call. ADER24 chr10/12 are flagged unreliable (hatched outline when shown). Hover for counts.</p>
+      <div class="controls"><label>Study<select id="c-wehs"><option value="ADER24">ADER24 (DEFND-seq)</option><option value="RAID25">RAID25 (Multiome)</option><option value="both">both studies</option></select></label>
+        <label>State<select id="c-weout"><option value="cna">any (gain or loss)</option><option value="loss">loss</option><option value="gain">gain</option></select></label>
+        <label>Heatmap value<select id="c-wemet"><option value="oe">enrichment (log2 O/E)</option><option value="pct">% of cells called</option><option value="excess_pct">excess calls (% of cells)</option><option value="frac_rats_up">% of rats above expected</option><option value="share">share of the celltype's calls</option></select></label>
+        <span class="seg-l">chr10/12</span><div class="seg" id="c-we1012" role="group" aria-label="chr10/12"><button data-v="off">off</button><button data-v="on">on</button></div>
+        <span class="seg-l">chrX</span><div class="seg" id="c-wex" role="group" aria-label="chrX"><button data-v="off">off</button><button data-v="on">on</button></div>
+        <span class="seg-l">chrY (LOY)</span><div class="seg" id="c-wey" role="group" aria-label="chrY loss of Y"><button data-v="off">off</button><button data-v="on">on</button></div></div>
+      <p class="note" id="wenr-chr" style="font-weight:600"></p>
+      <div class="legend" id="lg-wenr"></div><div class="chart" id="ch-wenr" data-source="ws_ct_heat"></div></div>
+    <div class="card wide"><h3 id="h-wtests">Group comparisons (Mann-Whitney on per-rat %)</h3><p class="note">diff = median group 2 − median group 1 (percentage points). Small groups: 3–8 rats per side. With the per-study default, the assay comparison uses chr10/12 excluded in both so the chromosomes match. Per-celltype rows: per-rat % of that celltype's cells (rats with ≥ 10 cells of it), Mann-Whitney (Kruskal-Wallis for > 2 levels), BH across celltypes; they follow the study / diet / sex filters, the chrX / chrY toggles and Compare by of the "Calls by sex and cell CNA state" card.</p>
+      <div class="controls"><label>Rows<select id="c-wtrows"><option value="all">all cells (per-rat %)</option><option value="celltype">per celltype (Compare by tests of the cell CNA state chart)</option></select></label><label>Comparison<select id="c-wtcomp"><option value="">all</option></select></label></div>
+      <div class="tbl"><table id="tb-wtests" data-source="ws_group_tests" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-wmv">All 22 rats: multivariable model</h3><p class="note">OLS on logit(% cells) ~ sex + assay + adenine + age, Freedman-Lane permutation p (2,000). Assay, adenine and study are partly confounded: every RAID25 rat is an adenine-fed 2-month male. With the per-study default, ADER24 and RAID25 rates cover different chromosomes, which biases the assay term.</p><div class="tbl"><table id="tb-wmv" data-source="ws_multivariable" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-wrna">RNA support by chromosome</h3><p class="note">Cell-level median log2 RNA share of called cells minus neutral cells. Dashed lines: one-copy expectation (loss −1, gain +0.585). Red = gain, blue = loss; solid with * = significant (cell-level p adj &lt; 0.05), pale = not significant. Hollow = flagged unreliable. Both-study options use the joint RNA analysis. Follows the selected call model (CHASM chromosome dispersion, v2, v3 at their padj); not available for the wavelet add-on call sets.</p>
+      <div class="controls"><label>Study<select id="c-wrs" class="study-sel"></select></label></div>
+      <div class="legend" id="lg-wrna"></div><div class="chart" id="ch-wrna" data-source="ws_rna_validation"></div>
+      <div class="tbl"><table id="tb-wrna" data-source="ws_rna_validation" data-row-key="key"></table></div></div>
+  </div>
+</section></template>
+
+<template id="t-dens"><section class="pane" id="dens">
+  <p class="note">Model from the Call model selector above. CHASM chromosome dispersion: each cell × chromosome is 2 × CHASM observed / expected chromosome depth (expected = the cell's library size × that chromosome's share in the same celltype and library, GC corrected), centred per library × celltype × chromosome so a neutral chromosome sits at 2. v2: 2 × observed / expected reads from the leave-one-chromosome-out factor model, with the fitted mixture overlaid and call thresholds adjustable below (they start at the selected model's padj). This is a linear read ratio: a one-copy loss sits near 1 and a one-copy gain near 3. Coloured by the cell's call on that chromosome; yellow = the same cells with bins shuffled into pseudo-chromosomes (no CNA possible). Calls are whole-chromosome only. chrY excluded; ADER24 chr10/12 (flagged unreliable) are left out of "all chromosomes" for ADER24 and for both-studies excluding chr10/12.</p>
+  <div class="controls"><label>Study<select id="c-dstudy" class="study-sel"></select></label><label>Celltype<select id="c-dct"></select></label><label>Chromosome<select id="c-dchr"></select></label>
+    <label>Scale each class<select id="c-dnorm"><option value="own">to its own total (shape)</option><option value="all">to all cells (true proportions)</option></select></label>
+    <label>y axis<select id="c-dlog"><option value="lin">linear</option><option value="log">log</option></select></label>
+    <label>Smoothing<select id="c-dsm"><option value="1">none</option><option value="3">3 bins</option><option value="7">7 bins</option></select></label></div>
+  <div class="controls" id="c-dthr" hidden><span class="seg-l">Call thresholds (v2 / v3)</span>
+    <label>padj<select id="c-dpadj"><option value="1">&lt; 0.05</option><option value="2">&lt; 0.01</option><option value="3">&lt; 0.001</option><option value="4">&lt; 1e-4</option><option value="5">&lt; 1e-6</option><option value="6">&lt; 1e-10</option></select></label>
+    <label>Loss: DNA ratio at most<select id="c-dlmax"><option value="2">no extra limit (&lt; 2)</option><option value="1.5">1.5</option><option value="1.25">1.25</option><option value="1">1.0</option><option value="0.8">0.8</option><option value="0.65">0.65</option><option value="0.5">0.5</option><option value="0.35">0.35</option></select></label>
+    <label>Gain: DNA ratio at least<select id="c-dgmin"><option value="2">no extra limit (&gt; 2)</option><option value="2.5">2.5</option><option value="3">3.0</option><option value="3.5">3.5</option><option value="4">4.0</option><option value="5">5.0</option><option value="99">no gain calls</option></select></label></div>
+  <div class="kpis" id="d-kpis" hidden></div>
+  <div class="controls" id="c-dcls"></div>
+  <div class="grid">
+    <div class="card wide"><h3 id="h-dens">Normalized fragment counts</h3><div class="legend" id="lg-dens"></div><div class="chart" id="ch-dens" data-source="ws_ratio_hist ws_ratio_hist_edges"></div></div>
+    <div class="card wide" id="card-dens2" hidden><h3>Mixture components, zoomed</h3><p class="note">Fitted one-copy loss, one-copy gain and extreme components on their own scale (share of all cell × chromosomes per unit ratio). Grey area = observed minus the fitted neutral component (what the non-neutral components have to explain). Where the coloured curves trace the grey excess, the mixture accounts for it; RNA (Estimated prevalence tab) shows only ~10% of the one-copy loss weight behaves like real losses, and none of the gain weight.</p>
+      <div class="legend" id="lg-dens2"></div><div class="chart" id="ch-dens2" data-source="ws_v2_hist"></div></div>
+    <div class="card wide"><h3>Separation from the middle of the distribution</h3><p class="note" id="n-dsep">Share of each class outside the central 99% of the shuffled-bin null distribution. Calls that clearly separate have most of their mass beyond these limits (losses below, gains above).</p>
+      <div class="tbl"><table id="tb-dens" data-source="ws_ratio_hist" data-row-key="cls"></table></div></div>
+  </div>
+</section></template>
+
+<template id="t-mix"><section class="pane" id="mix">
+  <div class="controls"><label>Model<select id="c-mxmodel"><option value="v1">CHASM chromosome dispersion (default)</option><option value="v3">v3 NB model</option><option value="v2">v2 factor model</option></select></label></div>
+  <p class="note" id="n-mixmodel"></p>
+  <div class="kpis" id="mx-kpis"></div>
+  <div class="grid">
+    <div class="card wide"><h3>Calibration</h3><p class="note">Left: spike-in sensitivity of per-cell calls (simulated one- and two-copy changes on neutral cell × chromosomes, each model's own test and padj &lt; 0.001), by cell-depth quartile. Right: mixture recovery — one-copy losses or gains injected into shuffled-bin null residuals at known rates and re-estimated (on the dashed line = unbiased).</p>
+      <div class="controls"><label>Study<select id="c-mxpstudy" class="study-sel"></select></label><label>Change<select id="c-mxpchange"><option>1-copy loss</option><option>1-copy gain</option><option>2-copy loss</option><option>2-copy gain</option></select></label></div>
+      <div class="grid"><div><div class="legend" id="lg-mxpow"></div><div class="chart" id="ch-mxpow" data-source="ws_v2_power"></div></div><div><div class="legend" id="lg-mxrec"></div><div class="chart" id="ch-mxrec" data-source="ws_mix_recovery"></div></div></div></div>
+    <div class="card wide"><h3>RNA validation (cells with RNA)</h3><p class="note">RNA log2 observed / expected on the chromosome, against cells neutral under both CHASM chromosome dispersion and the selected model in the same library × celltype. If RNA follows DNA, a one-copy loss gives about −1 (losses called by both models: −0.93 RAID25, −0.81 ADER24) and a one-copy gain +0.58. Left: RNA by call class. Right: RNA vs the v2 DNA read ratio (dashed = RNA moving fully with DNA; non-chaotic cells). Bottom: mixture check — RNA shift per unit posterior of each mixture component; RNA-calibrated prevalence = mixture weight × (component shift ÷ shift of losses called by both models).</p>
+      <div class="controls"><label>Study<select id="c-mxrnastudy" class="study-sel"></select></label></div>
+      <div class="grid"><div><div class="tbl"><table id="tb-mxrnacls" data-source="ws_v2_rna_classes" data-row-key="key"></table></div></div><div><div class="legend" id="lg-mxdose"></div><div class="chart" id="ch-mxdose" data-source="ws_v2_rna_dose"></div></div></div>
+      <div class="tbl"><table id="tb-mxrnamix" data-source="ws_v2_rna_mix" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-mxheat">Estimated one-copy prevalence, celltype × chromosome</h3><p class="note">% of cell × chromosome tests estimated to carry the event (mixture weight). Hover for the shuffled-null estimate and the called % for comparison.</p>
+      <div class="controls"><label>Study<select id="c-mxstudy" class="study-sel"></select></label><label>Event<select id="c-mxstate"><option value="loss1">one-copy loss</option><option value="gain1">one-copy gain</option><option value="xloss">extreme loss</option><option value="xgain">extreme gain</option></select></label></div>
+      <div class="chart" id="ch-mxheat" data-source="ws_mix_prev"></div></div>
+    <div class="card wide"><h3 id="h-mxrat">Per rat</h3><p class="note">Each point = one rat's estimated autosomal one-copy prevalence (% of cell × chromosome). Mann-Whitney tests below (ADER24 diet and sex; RAID25 rats are all adenine-fed males).</p>
+      <div class="controls"><label>Celltype<select id="c-mxct"></select></label><label>Event<select id="c-mxrstate"><option value="loss1">one-copy loss</option><option value="gain1">one-copy gain</option></select></label></div>
+      <div class="chart" id="ch-mxrat" data-source="ws_mix_rat"></div>
+      <div class="tbl"><table id="tb-mxtests" data-source="ws_mix_tests" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3>Estimates table</h3><div class="controls"><label>Study<select id="c-mxtstudy" class="study-sel"></select></label><label>Rows<select id="c-mxtrows"><option value="autosomes">autosomes by celltype</option><option value="ALL">all celltypes by chromosome</option></select></label></div>
+      <div class="tbl"><table id="tb-mxprev" data-source="ws_mix_prev" data-row-key="key"></table></div></div>
+  </div>
+</section></template>
+
+<template id="t-seg"><section class="pane" id="seg">
+  <p class="note">Sub-chromosomal model (model_v3_segments, frozen 2026-10-26): the v3 NB model on 109 windows of ~25 Mb (each chromosome split into round(Mb / 25) runs of 1 Mb GC-corrected bins). Each window is tested against the expectation from the cell's windows on OTHER chromosomes, so a whole-chromosome or segmental CNA cannot move its own expectation. <b>Segmental</b> = a window on a chromosome that the whole-chromosome v3 model calls neutral in that cell (chromosomes with ≥ 2 windows; chrX left out). RNA is held out and was checked after freezing. Window RNA has a negative baseline (neutral windows −0.09 ADER24, −0.13 RAID25: few UMIs per window), so read RNA shifts relative to the neutral row. The chaotic-cell toggle above applies.</p>
+  <div class="controls"><label>Study<select id="c-sgstudy"><option value="RAID25">RAID25 (Multiome)</option><option value="ADER24">ADER24 (DEFND-seq)</option></select></label>
+    <label>Event<select id="c-sgevent"><option value="loss1">one-copy loss</option><option value="xloss">extreme loss</option><option value="gain1">one-copy gain</option><option value="xgain">extreme gain</option></select></label></div>
+  <div class="kpis" id="sg-kpis"></div>
+  <div class="grid">
+    <div class="card wide"><h3 id="h-sgwin">Segmental prevalence along the genome</h3><p class="note">Per window: % of segmental window tests estimated to carry the event (mixture weight of that window's segmental tests), the same for the shuffled-bin null (bins scattered, so no contiguous CNA possible), and for one-copy losses the RNA-calibrated estimate (weight × RNA shift of segmental one-copy-loss posterior ÷ RNA shift of losses on v3-loss chromosomes). Hover for called % (padj &lt; 0.001). Windows run chr1 → chr20; single-window chromosomes have no segmental tests.</p>
+      <div class="legend" id="lg-sgwin"></div><div class="chart" id="ch-sgwin" data-source="ws_seg_windows"></div></div>
+    <div class="card wide"><h3 id="h-sgct">Segmental prevalence by celltype</h3><p class="note">Pooled over all segmental window tests of the celltype (celltypes with ≥ 200 cells); null = shuffled-bin run of the same cells.</p>
+      <div class="legend" id="lg-sgct"></div><div class="chart" id="ch-sgct" data-source="ws_seg_celltype"></div></div>
+    <div class="card wide"><h3>RNA check (held out)</h3><p class="note">Left: RNA log2 O/E of window tests by call class (window RNA = genes starting in the window; reference = windows neutral on v3-neutral chromosomes, same library × celltype). Right: RNA vs window DNA read ratio for segmental windows (non-chaotic cells; dashed = RNA moving fully with DNA, from the neutral baseline). Bottom: mixture check — RNA shift per unit posterior of each component on segmental windows, and the RNA-calibrated segmental prevalence (% of segmental window tests).</p>
+      <div class="grid"><div><div class="tbl"><table id="tb-sgcls" data-source="ws_seg_classes" data-row-key="key"></table></div></div><div><div class="legend" id="lg-sgdose"></div><div class="chart" id="ch-sgdose" data-source="ws_seg_dose"></div></div></div>
+      <div class="tbl"><table id="tb-sgmix" data-source="ws_seg_mixcheck" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3>Do segmental events explain the wider-than-null chromosome distribution?</h3><p class="note">Left table: robust SD of the v3 whole-chromosome log ratio for v3-neutral cell × chromosomes (multi-window autosomes), real vs shuffled-bin null, and after dropping cell × chromosomes that carry any segmental event (a window called at padj &lt; 0.001 or with posterior non-neutral &gt; 0.5); "excess variance removed" is an upper bound (the dropped set includes the unsupported gain component). Right: correlation across cells of the first vs last window residual of the same chromosome (one point per chromosome); chromosome-wide shifts make the two ends move together, segmental events do not. Bottom: RNA vs the whole-chromosome ratio within v3-neutral chromosomes.</p>
+      <div class="grid"><div><div class="tbl"><table id="tb-sgwidth" data-source="ws_seg_core_width" data-row-key="key"></table></div><div class="tbl"><table id="tb-sgcorerna" data-source="ws_seg_core_rna" data-row-key="key"></table></div></div><div><div class="legend" id="lg-sgcoh"></div><div class="chart" id="ch-sgcoh" data-source="ws_seg_coherence"></div></div></div></div>
+    <div class="card wide"><h3>Calibration</h3><p class="note">Left: spike-in sensitivity of window calls (simulated changes on uncalled window tests, padj &lt; 0.001) by cell-depth quartile. Right: mixture recovery — one-copy losses / gains injected into real uncalled segmental tests at known rates (losses recovered without bias; gains over-estimated, as in v3).</p>
+      <div class="controls"><label>Change<select id="c-sgpchange"><option>1-copy loss</option><option>1-copy gain</option><option>2-copy loss</option><option>2-copy gain</option></select></label></div>
+      <div class="grid"><div><div class="chart" id="ch-sgpow" data-source="ws_seg_power"></div></div><div><div class="tbl"><table id="tb-sgrec" data-source="ws_seg_recovery" data-row-key="key"></table></div></div></div></div>
+    <div class="card wide"><h3>RAID25 wavelet segmental add-on (celltype burden)</h3><p class="note">CHASM wavelet segments (model_wavelet_1mb_gc) that are sub-chromosomal, ≥ 20 Mb and ≥ 1.5 CN below the library median, not already a CHASM chromosome dispersion loss (RNA −0.52; ADER24 equivalents have no RNA support). Available as call models "CHASM chromosome dispersion / v3 + RAID25 wavelet segmental losses" in the Call model selector. Loss O/E = observed / expected losses (library × chromosome × depth bin).</p>
+      <div class="tbl"><table id="tb-sgwav" data-source="ws_seg_wavelet_addon" data-row-key="key"></table></div></div>
+  </div>
+</section></template>
+
+<template id="t-chry"><section class="pane" id="chry">
+  <p class="note">Somatic chrY copy number in male nuclei (chrY is excluded from the autosomal CNA calls). Per nucleus, GC-corrected CHASM chrY reads are compared with three negative-binomial models: <b>Y present</b> (chrY share of Y-present nuclei of the same rat × celltype), <b>Y lost</b> (background chrY share of the ADER24 female nuclei) and <b>Y gained</b> (twice the present share). Posteriors from the three likelihoods; calls where ≥ 8 chrY reads are expected (LOY / GOY = posterior ≥ 0.9). Prevalence = maximum-likelihood mixture weights over all male nuclei. RNA (9 single-copy chrY genes) was not used in the model and checks it. Sex was confirmed per library from the chrY share (all 22 match). Files: chasm/chrY_rat/.</p>
+  <div class="controls"><label>Study<select id="c-cystudy"><option value="RAID25">RAID25 (Multiome)</option><option value="ADER24">ADER24 (DEFND-seq)</option></select></label></div>
+  <div class="kpis" id="cy-kpis"></div>
+  <div class="grid">
+    <div class="card wide"><h3 id="h-cyct">Loss of Y by celltype</h3><p class="note">Estimated % of male nuclei with LOY (mixture, all depths; filled) and % called among testable nuclei (hollow). Hover for the gain-component estimate, which RNA does not support (see below).</p>
+      <div class="legend" id="lg-cyct"></div><div class="chart" id="ch-cyct" data-source="ws_chry_celltype"></div></div>
+    <div class="card wide"><h3>Per rat</h3><p class="note">Each point is one rat's estimated LOY % (filled) and gain-component % (hollow; not supported by RNA). ADER24: control vs adenine (males); RAID25: vehicle vs DCLK1-IN-1 (all adenine-fed males).</p>
+      <div class="legend" id="lg-cyrat"></div><div class="chart" id="ch-cyrat" data-source="ws_chry_library"></div></div>
+    <div class="card wide"><h3>RNA check</h3><p class="note">Pooled RNA log2 observed / expected of 9 single-copy chrY genes (Kdm5d, Uty, Ddx3y, Usp9y, Eif2s3y, Zfy1, Uba1y, Ube1y1, Kdm5dl1); rat nuclei carry ~1 chrY UMI each, so groups are pooled (library-bootstrap CI). Left: by DNA call; female nuclei = the no-Y floor. Right: by the nucleus's DNA chrY ratio (deep nuclei); dashed = RNA following DNA fully. RNA drops only in the extreme-loss bin; the broad DNA spread above and below that, including the "gain" component, carries no RNA change.</p>
+      <div class="grid"><div><div class="tbl"><table id="tb-cyrna" data-source="ws_chry_rna_call" data-row-key="key"></table></div></div><div><div class="chart" id="ch-cyrna" data-source="ws_chry_rna_ratio"></div></div></div></div>
+    <div class="card wide"><h3>Why chrY tracks chrX</h3><p class="note">Correlation, across male nuclei, of the chrY read ratio with each other chromosome's ratio (median over rats), against that chromosome's GC content. With raw counts the correlation follows GC: chrY (38.9% GC, the most AT-rich chromosome) moves with AT-rich chromosomes and against GC-rich ones, and chrX (39.5%) is simply the most AT-rich of them. It is a per-cell GC / AT bias in fragment recovery, not a sex-chromosome copy-number effect: after GC correction the chrY–chrX correlation is ≈ 0. A residual link to each cell's GC slope remains on chrY (table), because the correction has few chrY bins at extreme GC.</p>
+      <div class="grid"><div><div class="legend" id="lg-cygc"></div><div class="chart" id="ch-cygc" data-source="ws_chry_coupling"></div></div><div><div class="tbl"><table id="tb-cygs" data-source="ws_chry_gcslope" data-row-key="key"></table></div></div></div></div>
+    <div class="card wide"><h3>Calibration</h3><p class="note">Left: simulation — every male nucleus redrawn from the Y-present model, then a known fraction from the loss or gain model, re-estimated (on the diagonal = unbiased). Right: estimates by expected chrY reads per nucleus.</p>
+      <div class="grid"><div><div class="tbl"><table id="tb-cyrec" data-source="ws_chry_recovery" data-row-key="key"></table></div></div><div><div class="tbl"><table id="tb-cydep" data-source="ws_chry_depth" data-row-key="key"></table></div></div></div></div>
+  </div>
+</section></template>
+
+<template id="t-prev"><section class="pane" id="prev">
+  <div class="kpis" id="kpis">
+    <div class="card kpi"><div class="l">ADER24 cells with any autosomal call</div><div class="v"><span data-source="any_cna_summary" data-field="pct_any" id="k1">—</span>%</div><div class="s">compare model: <span data-source="any_cna_summary" data-field="pct_any" id="k1c">—</span>%</div></div>
+    <div class="card kpi"><div class="l">ADER24, excluding chr10/chr12</div><div class="v"><span data-source="any_cna_summary" data-field="pct_any" id="k2">—</span>%</div><div class="s">compare model: <span data-source="any_cna_summary" data-field="pct_any" id="k2c">—</span>%</div></div>
+    <div class="card kpi"><div class="l">RAID25 cells with any autosomal call</div><div class="v"><span data-source="any_cna_summary" data-field="pct_any" id="k3">—</span>%</div><div class="s">compare model: <span data-source="any_cna_summary" data-field="pct_any" id="k3c">—</span>%</div></div>
+    <div class="card kpi"><div class="l">RAID25, excluding chr10/chr12</div><div class="v"><span data-source="any_cna_summary" data-field="pct_any" id="k4">—</span>%</div><div class="s">compare model: <span data-source="any_cna_summary" data-field="pct_any" id="k4c">—</span>%</div></div>
+  </div>
+  <div class="grid">
+    <div class="card wide"><h3 id="h-chrom">Calls by chromosome</h3><p class="note">% of cells called gain (up) or loss (down). Solid = selected model, outline = comparison model. chrX is single-copy in males and is tested against same-library cells.</p><div class="legend" id="lg-chrom"></div><div class="chart" id="ch-chrom" data-source="prev_chrom"></div></div>
+  </div>
+</section></template>
+
+<template id="t-rna"><section class="pane" id="rna">
+  <div class="controls"><label>Study<select id="c-rscope" class="study-sel"></select></label></div>
+  <div class="grid">
+    <div class="card wide"><h3 id="h-rnact">RNA dosage support by celltype</h3><p class="note">RNA log2 observed / expected on the called chromosome (whole-chromosome calls of the selected model and threshold) or ~25 Mb window (sub-chromosomal calls of the v3 window model on chromosomes the whole-chromosome v3 model calls neutral; the same for every model), relative to neutral cells of the same celltype. Dashed line = single-copy expectation (loss −1, gain +0.585). Grey numbers = cell × chromosome (or cell × window) calls. Reliable chromosomes only (ADER24 chr10/12 out). Celltypes ordered by whole-chromosome loss support.</p>
+      <div class="grid"><div class="chart" id="ch-rnactl" data-source="rna_dot"></div><div class="chart" id="ch-rnactg" data-source="rna_dot"></div></div><div class="legend" id="lg-rnact"></div></div>
+    <div class="card wide"><h3 id="h-dose">RNA dosage by chromosome</h3><p class="note">Whole chromosome: library-pooled log2 RNA share of called cells vs neutral cells of the same library × celltype, mean across libraries (as in the statistics table below). Sub-chromosomal: v3 window-model segmental calls on that chromosome, relative to neutral windows. Dashed line = single-copy expectation.</p>
+      <div class="grid"><div class="chart" id="ch-dosel" data-source="dose_pooled rna_dot"></div><div class="chart" id="ch-doseg" data-source="dose_pooled rna_dot"></div></div><div class="legend" id="lg-dose"></div></div>
+    <div class="card wide"><h3 id="h-dosetab">Dose-response statistics</h3><p class="note">t-tests across libraries (BH-adjusted across chromosomes); slope = log2 RNA change per copy (loss = −1, neutral 0, gain +1).</p><div class="tbl"><table id="tb-dose" data-source="dose_pooled" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-librna">Per-library RNA shift</h3><p class="note">Each point is one library × chromosome × state (≥ 3 called cells). Selected model.</p><div class="chart" id="ch-librna" data-source="library_chrom_rna"></div></div>
+  </div>
+</section></template>
+
+<template id="t-genes"><section class="pane" id="genes">
+  <div class="controls">
+    <label>Analysis<select id="c-gan"><option value="library-pooled, composition matched">library-pooled, composition matched</option><option value="library x celltype pseudobulk">library × celltype pseudobulk</option></select></label>
+    <label>Study<select id="c-gscope" class="study-sel"></select></label>
+    <label>CNA state<select id="c-gstate"><option value="">both</option><option value="loss">loss</option><option value="gain">gain</option></select></label>
+    <label>Genes<select id="c-gcis"><option value="">cis and trans</option><option value="cis">cis only (on the CNA chromosome)</option><option value="trans">trans only</option></select></label>
+    <label>Search<input type="search" id="c-gq" placeholder="gene or chromosome"></label>
+  </div>
+  <div class="grid">
+    <p class="note" id="n-genesv1" hidden>The library-pooled cis / trans gene tables exist for CHASM chromosome dispersion, v2 and v3 (not for the wavelet add-on call sets). The celltype, burden and dosage gene tables below follow the selected call model.</p>
+    <div class="card wide"><h3 id="h-cistrans">Cis vs trans summary</h3><p class="note">Median log2FC of genes on the CNA chromosome (cis) vs elsewhere (trans); n_sig counts at DESeq2 padj &lt; 0.05.</p><div class="tbl"><table id="tb-cistrans" data-source="cis_trans" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-genes">Significant genes (DESeq2 padj &lt; 0.05)</h3><p class="note">Called cells vs neutral cells. Click a header to sort.</p><div class="tbl"><table id="tb-genes" data-source="genes" data-row-key="id"></table></div></div>
+    <div class="card wide"><h3 id="h-ctgenes">Genes up or down with somatic CNA within each celltype</h3><p class="note">Calls from the selected call model, autosomal calls. Within each Seurat celltype, cells with a call are compared with neutral cells of the same celltype and rat: per-rat pseudobulks, DESeq2 ~ rat + state (paired), padj &lt; 0.05 shown. A celltype is tested when ≥ 3 rats have ≥ 5 called and ≥ 10 neutral cells of it. "% CNA cells, gene's chrom" = share of the compared called cells that carry a call on the gene's own chromosome: high values point to a dosage (cis) effect, near 0 to a response elsewhere in the genome (trans). Gains have weak RNA support, so read gain comparisons with care. This table ignores the model and threshold controls above.</p>
+      <div class="controls"><label>Study<select id="c-gcstudy" class="study-sel"></select></label>
+        <label>Cells with<select id="c-gccmp"><option value="any">any call vs neutral</option><option value="loss">a loss vs neutral</option><option value="gain">a gain vs neutral</option></select></label>
+        <label>Direction<select id="c-gcdir"><option value="">up and down</option><option value="up">up in CNA cells</option><option value="down">down in CNA cells</option></select></label>
+        <label>Celltype<input type="search" id="c-gcct" placeholder="e.g. FIB (comma = several)"></label>
+        <label>Gene<input type="search" id="c-gcgene" placeholder="e.g. Col1a1"></label></div>
+      <p class="note" id="n-ctgenes"></p>
+      <div class="tbl"><table id="tb-ctgenes" data-source="ws_ct_genes" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-bgenes">Genes associated with high vs low somatic CNA burden</h3><p class="note">Calls from the selected call model, autosomal calls. Each rat's total burden = % of its cells (all celltypes) with any autosomal call. Within each celltype, all of that celltype's cells are pseudobulked per rat (≥ 20 cells) and expression is regressed on burden: DESeq2 ~ burden, or ~ study + burden for both studies; LRT, padj &lt; 0.05 shown; ≥ 5 rats needed. Positive log2FC = higher in high-burden rats, negative = higher in low-burden rats. "per +1%" is the change per percentage point of burden; "lowest → highest rat" scales it to the burden range of the rats tested. This compares rats, not cells, so burden here travels with whatever else differs between rats (diet, sex, treatment in ADER24; RAID25 has only 6 rats). This table ignores the model and threshold controls above.</p>
+      <div class="controls"><label>Study<select id="c-gbstudy" class="study-sel"></select></label>
+        <label>Direction<select id="c-gbdir"><option value="">high and low</option><option value="up">higher with high burden</option><option value="down">higher with low burden</option></select></label>
+        <label>Celltype<input type="search" id="c-gbct" placeholder="e.g. FIB (comma = several)"></label>
+        <label>Gene<input type="search" id="c-gbgene" placeholder="e.g. Havcr1"></label></div>
+      <p class="note" id="n-bgenes"></p>
+      <div class="tbl"><table id="tb-bgenes" data-source="ws_burden_genes" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-dgenes">Dosage-sensitive genes: down with loss, up with gain of their own chromosome</h3><p class="note">Calls from the selected call model, autosomes. Within each celltype and chromosome, cells with a loss (or gain) of that chromosome are compared with fully neutral cells of the same celltype and rat (per-rat pseudobulks, ≥ 3 called cells per rat, ≥ 3 rats); size factors come from genes on other chromosomes, and only genes on the called chromosome are tested (DESeq2 ~ rat + state, BH per celltype × study × state). A gene is kept only if its expected count in the called cells is ≥ 10. Nearly every gene on a lost chromosome goes down, so the loss list ranks genes mostly by how well they are measured. Gains are rare per chromosome, so few genes can be tested for them. log2FC near −30 = no reads in the called cells (significant, but the size is not meaningful). Shown: padj &lt; 0.05 for loss or gain, plus genes going down with loss and up with gain at p &lt; 0.05 on either. The "both" study options pool the two studies (ADER24 without chr10/12); "excl" also hides chr10/12 genes.</p>
+      <div class="controls"><label>Study<select id="c-gdstudy" class="study-sel"></select></label>
+        <label>Show<select id="c-gddir"><option value="">all listed genes</option><option value="loss">down with loss (padj &lt; 0.05)</option><option value="gain">up with gain (padj &lt; 0.05)</option><option value="both">down with loss and up with gain</option></select></label>
+        <label>Celltype<input type="search" id="c-gdct" placeholder="e.g. FIB (comma = several)"></label>
+        <label>Gene<input type="search" id="c-gdgene" placeholder="e.g. Tns3"></label></div>
+      <p class="note" id="n-dgenes"></p>
+      <div class="tbl"><table id="tb-dgenes" data-source="ws_dosage_genes" data-row-key="key"></table></div></div>
+  </div>
+</section></template>
+
+<template id="t-motifs"><section class="pane" id="motifs">
+  <p class="note" id="n-mstudy"></p>
+  <div class="controls">
+    <label>Cells with<select id="c-mcmp"><option value="any">any call vs neutral</option><option value="loss">a loss vs neutral</option><option value="gain">a gain vs neutral</option></select></label>
+    <label>Adjustment<select id="c-madj"><option value="">full: depth + promoter fraction + GC bias</option><option value="_nogc">depth + promoter fraction</option><option value="_noprom">depth only</option><option value="_naive">none, all chromosomes kept (naive)</option><option value="_cvg">chromVAR z: depth + promoter fraction + GC bias</option><option value="_cvp">chromVAR z: depth + promoter fraction</option><option value="_cvd">chromVAR z: depth only</option></select></label>
+    <label>Celltype (charts)<select id="c-mct"></select></label>
+  </div>
+  <div class="grid">
+    <div class="card wide"><h3>What this tab shows</h3><p class="note">Calls from the selected call model, autosomal calls, RAID25 only (ADER24 DEFND-seq has no ATAC). Motifs: JASPAR2020 CORE vertebrates (746) matched to the ATAC peaks of step3_allCells_chromVAR.rds; that object's own chromVAR used the 6 rat-only JASPAR motifs. Motif accessibility of a cell = share of its peak reads in the motif's peaks, computed without the peaks on the chromosomes called in that cell, against pooled neutral cells of the same celltype and rat computed without the same chromosomes (so a chromosome loss or gain cannot pose as motif change). Per rat × celltype, cells are fitted as log2 motif share ~ CNA + log2 reads [+ promoter read fraction] [+ GC bias]; the CNA effect is tested across rats (one value per rat, t-test, BH per celltype × comparison). Effect = log2 change in motif read share (0.05 ≈ 3.5%). CNA cells are technically different nuclei: fewer reads, lower promoter fraction and lower GC bias than neutral cells (table below), and without those covariates thousands of motifs look different. After full adjustment almost nothing remains. The three chromVAR options use chromVAR deviation z-scores for the same 746 motifs (GC- and accessibility-matched background peaks, all 68,206 RAID25 cells) in the same per-rat model; chromVAR uses all peaks, so called chromosomes are not left out there, and effects are in z-score units.</p></div>
+    <div class="card"><h3 id="h-madj">Significant motifs by adjustment</h3><p class="note">Motifs with padj &lt; 0.05 for the selected celltype and comparison: up (above 0) and down (below 0) in CNA cells, at each adjustment level.</p><div class="legend" id="lg-madj"></div><div class="chart" id="ch-madj" data-source="ws_motif"></div></div>
+    <div class="card"><h3 id="h-mvol">Effect vs significance</h3><p class="note">Each point is one motif (selected celltype, comparison and adjustment). Colored = padj &lt; 0.05.</p><div class="legend" id="lg-mvol"></div><div class="chart" id="ch-mvol" data-source="ws_motif"></div></div>
+    <div class="card wide"><h3 id="h-mqc">CNA vs neutral cells: technical differences</h3><p class="note">Called-cell-weighted means over rats, chromosomes called in each cell left out. Promoter fraction = share of peak reads within 1 kb of a transcript start; GC bias = share in the top-GC third of peaks minus the bottom third.</p><div class="tbl"><table id="tb-mqc" data-source="ws_motif_qc" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-mtab">Motif results</h3>
+      <div class="controls"><label>Show<select id="c-msig"><option value="padj">padj &lt; 0.05</option><option value="p">p &lt; 0.05</option><option value="all">all motifs</option></select></label>
+        <label>Celltype<input type="search" id="c-mctq" placeholder="e.g. FIB, ALL (comma = several)"></label>
+        <label>TF<input type="search" id="c-mtf" placeholder="e.g. JUN, KLF, HNF1"></label></div>
+      <div class="tbl"><table id="tb-motif" data-source="ws_motif" data-row-key="key"></table></div></div>
+    <div class="card wide"><h3 id="h-mdos">TF motif dosage on the altered chromosome, per celltype</h3><p class="note">The chromatin counterpart of the dosage-sensitive genes table (Genes tab). Within each celltype and chromosome, the ATAC reads of cells with a loss (or gain) of that chromosome are pooled per rat and compared with the fully neutral cells of the same celltype and rat (≥ 3 called cells per rat, ≥ 20 neutral, ≥ 3 rats). For each motif the count is the reads in its peaks on the called chromosome (motifs with ≥ 20 peaks there and an expected count ≥ 10). DESeq2 ~ rat + state, three ways: <b>absolute</b> = size factors from peaks on other chromosomes (follows copy number; expected about −1 for a loss, +0.58 for a gain); <b>relative</b> = size factors from all peaks on the called chromosome (does the motif change more or less than the chromosome as a whole?); <b>chromosome-specific</b> = relative change on the called chromosome minus the same motif's relative change on the other chromosomes of the same cells (removes cell-wide motif, GC and nuclear-quality differences). BH per celltype × state × effect. "all chromosomes" = inverse-variance combination of the per-chromosome log2FC. RAID25 only. CHASM calls RAID25 copy number from these same ATAC fragments, so the absolute effect partly restates the call itself, and the chromosome-wide ATAC change in the summary table shows how strong that selection is.</p>
+      <div class="controls"><label>Effect<select id="c-mdeff"><option value="cis">chromosome-specific (relative, minus other chromosomes)</option><option value="rel">relative to the chromosome average</option><option value="abs">absolute (follows copy number)</option></select></label>
+        <label>Cells with<select id="c-mdst"><option value="loss">a loss of the chromosome</option><option value="gain">a gain of the chromosome</option></select></label>
+        <label>Chromosome<select id="c-mdchr"><option value="all">all chromosomes combined</option><option value="chr1">chr1</option><option value="chr2">chr2</option><option value="chr3">chr3</option><option value="chr4">chr4</option><option value="chr5">chr5</option><option value="chr6">chr6</option><option value="chr7">chr7</option><option value="chr8">chr8</option><option value="chr9">chr9</option><option value="chr10">chr10</option><option value="chr11">chr11</option><option value="chr12">chr12</option><option value="chr13">chr13</option><option value="chr14">chr14</option><option value="chr15">chr15</option><option value="chr16">chr16</option><option value="chr17">chr17</option><option value="chr18">chr18</option><option value="chr19">chr19</option><option value="chr20">chr20</option></select></label>
+        <label>Celltype (chart)<select id="c-mdcts"></select></label></div>
+      <p class="note" id="n-mdos"></p>
+      <div class="tbl"><table id="tb-mdsum" data-source="ws_motif_dosage_summary" data-row-key="key"></table></div></div>
+    <div class="card"><h3 id="h-mdgc">Motif dosage effect vs motif GC content</h3><p class="note">Each point is one motif (selected celltype, state and effect, all chromosomes combined); x = mean GC % of the motif's peaks. A strong slope means the effect follows GC content, a technical pattern, more than motif identity. Colored = padj &lt; 0.05.</p><div class="legend" id="lg-mdgc"></div><div class="chart" id="ch-mdgc" data-source="ws_motif_dosage"></div></div>
+    <div class="card"><h3 id="h-mdvol">Effect vs significance</h3><p class="note">Each point is one motif (selected celltype, state, effect and chromosome). Colored = padj &lt; 0.05.</p><div class="legend" id="lg-mdvol"></div><div class="chart" id="ch-mdvol" data-source="ws_motif_dosage"></div></div>
+    <div class="card wide"><h3 id="h-mdtab">Motif dosage results</h3>
+      <div class="controls"><label>Show<select id="c-mdsig"><option value="padj">padj &lt; 0.05</option><option value="p">p &lt; 0.05</option><option value="all">all rows</option></select></label>
+        <label>Celltype<input type="search" id="c-mdct" placeholder="e.g. FIB, MONO (comma = several)"></label>
+        <label>TF<input type="search" id="c-mdtf" placeholder="e.g. CEBP, ETS, HNF1"></label></div>
+      <p class="note">Per-chromosome rows are stored only where the relative or chromosome-specific effect has p &lt; 0.05; "all chromosomes" rows are complete.</p>
+      <div class="tbl"><table id="tb-mdos" data-source="ws_motif_dosage" data-row-key="key"></table></div></div>
+  </div>
+</section></template>
+
+<template id="t-calib"><section class="pane" id="calib">
+  <div class="grid">
+    <div class="card wide"><h3 id="h-null">False calls on shuffled-bin nulls</h3><p class="note">Bins reassigned to pseudo-chromosomes, so every call is false. Bars: % of tests called at the selected threshold. 5 Mb = earlier 5 Mb shuffle; 1 Mb = new shuffle used to compare GC correction.</p><div class="chart" id="ch-null" data-source="null_calibration"></div>
+      <div class="tbl"><table id="tb-null" data-source="null_calibration" data-row-key="key"></table></div></div>
+    <div class="card"><h3 id="h-gcchrom">GC content by chromosome (GRCr8)</h3><p class="note">chr12, chr10, chr19, chr20 are the four most GC-rich chromosomes.</p><div class="chart" id="ch-gcchrom" data-source="gc_by_chrom"></div></div>
+    <div class="card"><h3 id="h-spread">Per-cell chromosome spread, before vs after GC correction</h3><p class="note">Median across libraries of the robust SD of each cell's log2 chromosome read share (relative to its celltype). Selected study.</p><div class="legend" id="lg-spread"></div><div class="chart" id="ch-spread" data-source="chrom_spread"></div></div>
+    <div class="card"><h3 id="h-slope">Per-cell GC slope by library</h3><p class="note">Median |slope| of log2(observed/expected) vs bin GC, before and after correction.</p><div class="chart" id="ch-slope" data-source="gc_slope_by_library"></div></div>
+    <div class="card"><h3 id="h-bins">1 Mb bin dispersion vs GC</h3><p class="note">Each point is one 1 Mb bin (selected study); chr10 and chr12 highlighted.</p><div class="legend" id="lg-bins"></div><div class="chart" id="ch-bins" data-source="bin_dispersion_gc"></div></div>
+    <div class="card wide"><h3 id="h-auc">Do calls track the cell's GC bias?</h3><p class="note">AUC of the cell's raw GC slope for separating called from uncalled cells (padj &lt; 0.001). 0.5 = no relation; far from 0.5 = calls driven by GC bias. Selected study.</p><div class="tbl"><table id="tb-auc" data-source="gc_slope_auc" data-row-key="key"></table></div></div>
+  </div>
+</section></template>
+
+<template id="t-methods"><section class="pane" id="methods"><div class="method">
+  <h2>Working call set (locked 2026-10-14)</h2>
+  <ul>
+    <li>CHASM model1_gc_untrim_chromdisp: GC corrected bins, untrimmed dispersion fit separately per chromosome; call = BH padj &lt; 0.001.</li>
+    <li>TF motifs (RAID25 only): JASPAR2020 CORE vertebrate motifs on the ATAC peaks; per-cell motif read share without the called chromosomes, against same-rat same-celltype neutral cells, adjusted for read depth, promoter read fraction and GC bias; one estimate per rat (scripts motif_extract.R, motif_match.R, motif_cna.R in cna_analysis/v1_working/scripts).</li>
+    <li>TF motif dosage (RAID25 only): per celltype × chromosome × loss/gain, ATAC reads in each motif's peaks on the called chromosome, called vs fully neutral cells of the same celltype and rat (per-rat pseudobulks, DESeq2 ~ rat + state); absolute (size factors from other chromosomes), relative (all peaks on the called chromosome) and chromosome-specific (relative minus the same motif on other chromosomes) effects; all-chromosome rows combine chromosomes by inverse variance.</li>
+    <li>Chromosome sets: autosomes (chr1–20), sex chromosomes (chrX only), or all (chr1–20 + X). chrY is never used. chr10/12 handling: per-study default (ADER24 without, RAID25 with), excluded in both, or included in both.</li>
+    <li>Study options: ADER24 and RAID25 use the per-study default; "both (incl chr10/12)" pools the studies with every chromosome; "both (excl chr10/12)" pools them without chr10/12. In per-chromosome views the two "both" options differ only by the chr10/12 columns; in cell-level rates the chr10/12 calls change who counts as having a call.</li>
+    <li>chrY excluded. ADER24 chr10 and chr12 calls are kept in the call table with reliable = False and left out of every rate: the few remaining calls have no RNA support.</li>
+    <li>Autosomal tests with low expected depth are kept: they call less often than others (underpowered, not inflated).</li>
+    <li>Gains carry weak RNA support in both studies (about +0.1 log2 vs +0.585 expected), so treat gain rates and gain-driven group differences cautiously.</li>
+    <li>Outputs: chasm/cna_analysis/v1_working/ (working_calls.csv.gz, cell_states.csv.gz, tables/, heatmaps); script scripts/build_working_set.py.</li>
+  </ul>
+  <h2>Models</h2>
+  <ul>
+    <li><b>CHASM</b>: the original CHASM model (model1_NB), with 3% tail trimming in the mean–variance fit; dispersion underestimated (7–8× excess at p &lt; 0.001 on the shuffled null). Superseded.</li>
+    <li><b>uncorrected</b>: untrimmed dispersion, no GC correction.</li>
+    <li><b>uncorrected, chr10/12 removed</b>: chr10 and chr12 reads dropped from each cell's library size before CHASM.</li>
+    <li><b>GC corrected</b>: per cell, a leave-one-chromosome-out LOESS of log2(observed/expected) on 1 Mb bin GC (20 GC strata, tricube kernel over 10 neighbours, weights = expected count) is removed from the bins before summing to chromosomes; the curve is centred so only GC shape, never chromosome level, is removed. Expected = library celltype bin profile × cell total.</li>
+    <li><b>CHASM chromosome dispersion</b> (GC corrected + per-chromosome dispersion; formerly "v1 locked", the working call set locked 2026-10-14): as above, but the depth-binned NB dispersion is fit separately for each chromosome, absorbing chromosome-specific excess variance (chr10/12 in DEFND-seq).</li>
+    <li><b>uncorrected + per-chromosome dispersion</b>: dispersion change only, to separate the two effects.</li>
+  </ul>
+  <h2>Definitions</h2>
+  <ul>
+    <li>Call: BH-adjusted one-sided NB p &lt; threshold; gain if observed/expected &gt; 1, loss otherwise. chrY excluded throughout.</li>
+    <li>Celltypes: finalized Seurat annotation (step2_anno_40.rds). ADER24 CHASM barcodes (ATAC side) converted to GEX barcodes with barcode_conversion_10Xmultiome.</li>
+    <li>Diet: ADER24 adenine rats F081, F091, F331, F332, M111, M112, M351, M352; the other eight are controls. RAID25: all adenine males, vehicle (A01, C03, F06) or DCLK1-IN-1 (G07, I09, L12).</li>
+    <li>RNA dosage: called cells' chromosome RNA share vs neutral cells of the same library × celltype; DESeq2 gene tests are composition-matched (pooled) or per library × celltype.</li>
+  </ul>
+  <h2>Caveats</h2>
+  <ul>
+    <li>GC correction removes the genome-wide per-cell GC trend (median |slope| falls ~50–100×) and roughly halves the excess chr10/12 spread in ADER24, but chr10 and chr12 also vary independently of each other (a chr10-vs-chr12 axis), which no GC model removes. Per-chromosome dispersion handles that remainder statistically.</li>
+    <li>DEFND-seq vs Multiome differences are confounded with experiment, sex mix and diet.</li>
+  </ul>
+</div></section></template>
+<script src="explorer.js"></script>

@@ -1,0 +1,6 @@
+tool	version	verified_date
+fastp	1.3.7	2026-09-20
+STAR	2.7.11b	2026-09-20
+salmon	2.7.0	2026-09-20
+samtools	1.24	2026-09-20
+multiqc	1.35	2026-09-20

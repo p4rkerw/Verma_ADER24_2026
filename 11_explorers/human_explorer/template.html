@@ -1,0 +1,602 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kidney Somatic CNA Explorer</title>
+<style>
+:root{--bg:#fbfaf7;--panel:#ffffff;--ink:#1f1f1c;--ink2:#5c5b56;--muted:#8a8984;--grid:#e6e4de;--accent:#2a6f97;--loss:#2a6f97;--gain:#b5473a;--hi:#f2efe6;--border:#dcd9d1}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17181a;--panel:#1f2124;--ink:#ecebe7;--ink2:#b6b4ad;--muted:#8d8b85;--grid:#33363b;--accent:#6aa9cf;--loss:#6aa9cf;--gain:#e07a6c;--hi:#2a2d31;--border:#3a3d42}}
+:root[data-theme="dark"]{--bg:#17181a;--panel:#1f2124;--ink:#ecebe7;--ink2:#b6b4ad;--muted:#8d8b85;--grid:#33363b;--accent:#6aa9cf;--loss:#6aa9cf;--gain:#e07a6c;--hi:#2a2d31;--border:#3a3d42}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{padding:14px 20px 0;max-width:1400px;margin:0 auto}
+h1{font-size:18px;margin:0 0 2px}
+.sub{color:var(--ink2);font-size:12px;padding-right:300px}
+nav{display:flex;gap:2px;flex-wrap:wrap;margin-top:10px;border-bottom:1px solid var(--border)}
+nav button{background:none;border:0;border-bottom:2px solid transparent;padding:7px 11px;color:var(--ink2);font:inherit;cursor:pointer}
+nav button.on{color:var(--ink);border-bottom-color:var(--accent);font-weight:600}
+main{max-width:1400px;margin:0 auto;padding:14px 20px 40px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:12px 14px;margin-bottom:14px}
+.card h2{font-size:14px;margin:0 0 4px}
+.card .note{color:var(--ink2);font-size:12px;margin:0 0 8px}
+.ctl{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.ctl label{color:var(--ink2);font-size:12px;display:flex;gap:5px;align-items:center}
+select,input{background:var(--panel);color:var(--ink);border:1px solid var(--border);border-radius:5px;padding:4px 6px;font:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:900px){.row{grid-template-columns:1fr}}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th,td{padding:3px 6px;border-bottom:1px solid var(--grid);text-align:right;white-space:nowrap}
+th{position:sticky;top:0;background:var(--panel);cursor:pointer;color:var(--ink2);font-weight:600}
+td:first-child,th:first-child{text-align:left}
+.tbl{max-height:420px;overflow:auto}
+.tip{position:fixed;pointer-events:none;background:var(--panel);border:1px solid var(--border);border-radius:5px;padding:5px 8px;font-size:12px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;z-index:9;max-width:360px}
+svg text{fill:var(--ink);font-size:10px}
+svg .ax{stroke:var(--ink2);stroke-width:.8}
+svg .gl{stroke:var(--grid);stroke-width:.7}
+.pill{display:inline-block;padding:0 6px;border-radius:9px;font-size:11px;background:var(--hi);color:var(--ink2)}
+.warn{color:var(--gain)}
+.kpis{display:flex;gap:18px;flex-wrap:wrap;margin:4px 0 8px}
+.kpi b{font-size:16px;display:block}
+.kpi span{color:var(--ink2);font-size:11px}
+.themebtn{float:right;margin-top:-26px}
+</style>
+</head>
+<body>
+<header>
+<h1>Kidney somatic CNA explorer <span class="pill">kidney_atlas_202</span></h1>
+<div class="sub"><span id="metaline"></span> Final call set: CHASM wavelet on GC-corrected 1 Mb bins with winsorized rank-10 SVD; whole-chromosome calls need the per-cell z test and a negative-binomial test; sub-chromosomal losses are 20 Mb or more, gains 50 Mb or more.</div>
+<div class="themebtn" style="display:flex;gap:8px;align-items:center"><label style="font-size:12px;color:var(--ink2)">Chaotic / partial nuclei <select id="chaos"><option value="include">included</option><option value="exclude">excluded</option></select></label><button id="theme" title="Toggle light/dark">◐</button></div>
+<nav id="tabs"></nav>
+</header>
+<main id="main"></main>
+<div class="tip" id="tip"></div>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+"use strict";
+window.addEventListener("error", e => { const d = document.createElement("pre"); d.style.cssText = "color:#b5473a;white-space:pre-wrap"; d.textContent = "Error: " + e.message + " (line " + e.lineno + ")"; document.body.prepend(d); });
+const D = JSON.parse(document.getElementById("data").textContent);
+const $ = s => document.querySelector(s), el = (t, a = {}, ...k) => { const e = document.createElement(t); for (const [x, v] of Object.entries(a)) { if (x === "on") for (const [ev, f] of Object.entries(v)) e.addEventListener(ev, f); else if (x === "html") e.innerHTML = v; else e.setAttribute(x, v); } k.flat().forEach(c => e.append(c)); return e; };
+const NS = "http://www.w3.org/2000/svg", S = (t, a = {}) => { const e = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) e.setAttribute(x, v); return e; };
+const tbl = o => o.rows.map(r => Object.fromEntries(o.cols.map((c, i) => [c, r[i]])));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const fmt = (v, d = 2) => v == null || Number.isNaN(v) ? "–" : (Math.abs(v) < 1e-3 && v !== 0 ? v.toExponential(1) : (+v).toFixed(d));
+const lt05 = v => v != null && v < .05;
+const fp = v => v == null ? "–" : v === 0 ? "< 1e-300" : (v < 1e-4 ? v.toExponential(1) : v.toFixed(4));
+const CH = D.chroms, CL = c => c.replace("chr", ""), CTS = D.celltypes;
+const tip = $("#tip");
+const DCOL = d => d === "loss" ? "#2a6f97" : d === "gain" ? "#b5473a" : "#6b4c8a";
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; const x = Math.min(ev.clientX + 12, innerWidth - 370); tip.style.left = x + "px"; tip.style.top = (ev.clientY + 12) + "px"; }
+function hideTip() { tip.style.display = "none"; }
+// colour scales
+function lerp(a, b, t) { return a.map((v, i) => Math.round(v + (b[i] - v) * t)); }
+const hex = c => [1, 3, 5].map(i => parseInt(c.slice(i, i + 2), 16));
+function seq(c1, t) { t = Math.max(0, Math.min(1, t)); const dark = document.documentElement.dataset.theme === "dark" || (!document.documentElement.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches); const lo = dark ? [40, 43, 47] : [247, 246, 242]; const v = lerp(lo, hex(c1), t); return `rgb(${v})`; }
+function div(t) { t = Math.max(-1, Math.min(1, t)); return t < 0 ? seq("#2a6f97", -t) : seq("#b5473a", t); }
+const OK = D.oncokb || {}; const role = g => ({ ONCOGENE: "oncogene", TSG: "TSG", ONCOGENE_AND_TSG: "oncogene + TSG" })[OK[g]] || "";
+// generic heatmap
+function heatmap(host, rows, cols, val, color, opts = {}) {
+  const cw = opts.cw || 26, rh = opts.rh || 18, lm = opts.lm || 110, tm = opts.tm || 22, W = lm + cols.length * cw + (opts.rm || 10), H = tm + rows.length * rh + 6;
+  const svg = S("svg", { width: W, height: H, viewBox: `0 0 ${W} ${H}` });
+  cols.forEach((c, j) => { const t = S("text", { x: lm + j * cw + cw / 2, y: tm - 6, "text-anchor": "middle" }); t.textContent = opts.colLab ? opts.colLab(c) : c; svg.append(t); });
+  rows.forEach((r, i) => {
+    const t = S("text", { x: lm - 6, y: tm + i * rh + rh / 2 + 3.5, "text-anchor": "end" }); t.textContent = opts.rowLab ? opts.rowLab(r) : r; svg.append(t);
+    cols.forEach((c, j) => {
+      const v = val(r, c); const rect = S("rect", { x: lm + j * cw + .5, y: tm + i * rh + .5, width: cw - 1, height: rh - 1, rx: 2, fill: v == null ? css("--grid") : color(v, r, c), style: opts.click ? "cursor:pointer" : "" });
+      rect.addEventListener("mousemove", e => showTip(e, opts.tip ? opts.tip(r, c, v) : `${r} · ${c}: ${fmt(v)}`)); rect.addEventListener("mouseleave", hideTip);
+      if (opts.click) rect.addEventListener("click", () => opts.click(r, c, v));
+      svg.append(rect);
+      if (opts.label && v != null) { const t2 = S("text", { x: lm + j * cw + cw / 2, y: tm + i * rh + rh / 2 + 3.5, "text-anchor": "middle", style: "font-size:8.5px;pointer-events:none" }); t2.textContent = opts.label(v, r, c); svg.append(t2); }
+      if (opts.mark && opts.mark(r, c)) { svg.append(S("circle", { cx: lm + j * cw + cw / 2, cy: tm + i * rh + rh / 2, r: 2.2, fill: css("--ink"), style: "pointer-events:none" })); }
+    });
+  });
+  host.append(el("div", { class: "scroll" }, svg)); return svg;
+}
+// scatter / bars
+function axes(svg, x0, x1, y0, y1, W, H, m, xl, yl, xt, yt) {
+  const sx = v => m.l + (v - x0) / (x1 - x0) * (W - m.l - m.r), sy = v => H - m.b - (v - y0) / (y1 - y0) * (H - m.t - m.b);
+  svg.append(S("line", { class: "ax", x1: m.l, x2: W - m.r, y1: H - m.b, y2: H - m.b })); svg.append(S("line", { class: "ax", x1: m.l, x2: m.l, y1: m.t, y2: H - m.b }));
+  (yt || ticks(y0, y1)).forEach(v => { svg.append(S("line", { class: "gl", x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v) })); const t = S("text", { x: m.l - 4, y: sy(v) + 3, "text-anchor": "end" }); t.textContent = +v.toFixed(3); svg.append(t); });
+  (xt || ticks(x0, x1)).forEach(v => { const t = S("text", { x: sx(v), y: H - m.b + 13, "text-anchor": "middle" }); t.textContent = +v.toFixed(3); svg.append(t); });
+  if (xl) { const t = S("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", style: "fill:var(--ink2)" }); t.textContent = xl; svg.append(t); }
+  if (yl) { const t = S("text", { x: 11, y: (m.t + H - m.b) / 2, "text-anchor": "middle", transform: `rotate(-90 11 ${(m.t + H - m.b) / 2})`, style: "fill:var(--ink2)" }); t.textContent = yl; svg.append(t); }
+  return [sx, sy];
+}
+function ticks(a, b, n = 5) { const st = Math.pow(10, Math.floor(Math.log10((b - a) / n))); const s = [1, 2, 5, 10].map(k => k * st).find(k => (b - a) / k <= n) || st * 10; const out = []; for (let v = Math.ceil(a / s) * s; v <= b + 1e-9; v += s) out.push(+v.toFixed(10)); return out; }
+function nlp(z, p) {   // -log10 two-sided p from the Wald z (exact for |z| < 8, asymptotic tail beyond; avoids p = 0 underflow)
+  if (z == null || !Number.isFinite(z)) return p > 0 ? -Math.log10(p) : null; const a = Math.abs(z);
+  if (a < 8) { const x = a / Math.SQRT2, t = 1 / (1 + .5 * x), e = t * Math.exp(-x * x - 1.26551223 + t * (1.00002368 + t * (.37409196 + t * (.09678418 + t * (-.18628806 + t * (.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-.82215223 + t * .17087277))))))))); return -Math.log10(Math.max(e, 1e-300)); }
+  return (a * a / 2) / Math.LN10 + Math.log10(a * Math.sqrt(2 * Math.PI)) - Math.log10(2) - Math.log10(1 - 1 / (a * a));
+}
+function volcano(host, pts, opts = {}) {
+  const W = opts.W || 520, H = opts.H || 330, m = { l: 46, r: 12, t: 14, b: 34 };
+  const svg = S("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, style: "max-width:" + W + "px" });
+  const ok = pts.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y)); if (!ok.length) return;
+  const ax = ok.map(p => Math.abs(p.x)).sort((a, b) => a - b), ys = ok.map(p => p.y).sort((a, b) => a - b);
+  const xm = Math.max(0.1, ax[Math.floor((ax.length - 1) * .995)]) * 1.1, ym = Math.max(2, ys[ys.length - 1]) * 1.05;
+  const sq = v => Math.sqrt(Math.max(v, 0)), ytk = ticks(0, ym, 6).filter(v => v > 0).slice(-6);
+  const [sx] = axes(svg, -xm, xm, 0, 1, W, H, m, opts.xl || "log2 fold change", "−log10 p (square-root scale)", null, []);
+  const sy = v => H - m.b - sq(v) / sq(ym) * (H - m.t - m.b);
+  [0, ...ytk].forEach(v => { svg.append(S("line", { class: "gl", x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v) })); const t = S("text", { x: m.l - 4, y: sy(v) + 3, "text-anchor": "end" }); t.textContent = +v.toFixed(1); svg.append(t); });
+  svg.append(S("line", { class: "gl", x1: sx(0), x2: sx(0), y1: m.t, y2: H - m.b }));
+  if (opts.sigY) svg.append(S("line", { x1: m.l, x2: W - m.r, y1: sy(opts.sigY), y2: sy(opts.sigY), stroke: css("--muted"), "stroke-dasharray": "3 3" }));
+  let clipped = false;
+  ok.sort((a, b) => (a.sig ? 1 : 0) - (b.sig ? 1 : 0)).forEach(p => { const cx = Math.max(-xm, Math.min(xm, p.x)), edge = cx !== p.x; clipped ||= edge; const X = sx(cx), Y = sy(p.y);
+    const c = edge ? S("path", { d: p.x > 0 ? `M${X - 3},${Y - 3}L${X + 2},${Y}L${X - 3},${Y + 3}Z` : `M${X + 3},${Y - 3}L${X - 2},${Y}L${X + 3},${Y + 3}Z`, fill: p.col || css("--muted") })
+      : S("circle", { cx: X, cy: Y, r: p.sig ? 2.6 : 1.7, fill: p.col || css("--muted"), "fill-opacity": p.sig ? .9 : .45 });
+    c.addEventListener("mousemove", e => showTip(e, p.tip)); c.addEventListener("mouseleave", hideTip); if (p.click) { c.style.cursor = "pointer"; c.addEventListener("click", p.click); } svg.append(c); });
+  const used = []; (opts.labels || []).forEach(p => { const X = sx(Math.max(-xm, Math.min(xm, p.x))) + 3, Y = sy(p.y) - 3; if (used.some(([a, b]) => Math.abs(a - X) < 45 && Math.abs(b - Y) < 10)) return; used.push([X, Y]); const t = S("text", { x: X, y: Y, style: "font-size:9px" }); t.textContent = p.g; svg.append(t); });
+  if (clipped) { const t = S("text", { x: W - m.r, y: m.t - 3, "text-anchor": "end", style: "font-size:9px;fill:var(--ink2)" }); t.textContent = "▸ = fold change beyond axis (99.5th percentile)"; svg.append(t); }
+  host.append(svg);
+}
+function hbars(host, items, opts = {}) {
+  const rh = 16, lm = opts.lm || 230, W = opts.W || 560, H = items.length * rh + 34, m = { l: lm, r: 40, t: 6, b: 28 };
+  const vals = items.map(i => i.v), lo = Math.min(0, ...vals), hi = Math.max(0, ...vals);
+  const svg = S("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, style: "max-width:" + W + "px" });
+  const sx = v => m.l + (v - lo) / (hi - lo || 1) * (W - m.l - m.r);
+  items.forEach((it, i) => { const y = m.t + i * rh; const t = S("text", { x: m.l - 5, y: y + rh / 2 + 3, "text-anchor": "end" }); t.textContent = it.label; svg.append(t);
+    const r = S("rect", { x: Math.min(sx(0), sx(it.v)), y: y + 2, width: Math.abs(sx(it.v) - sx(0)), height: rh - 4, fill: it.col, "fill-opacity": it.sig ? 1 : .45, rx: 2 });
+    r.addEventListener("mousemove", e => showTip(e, it.tip || `${it.label}: ${fmt(it.v)}`)); r.addEventListener("mouseleave", hideTip); svg.append(r);
+    if (it.sig) { const s2 = S("text", { x: sx(it.v) + (it.v >= 0 ? 3 : -3), y: y + rh / 2 + 3, "text-anchor": it.v >= 0 ? "start" : "end", style: "font-size:9px" }); s2.textContent = "*"; svg.append(s2); } });
+  svg.append(S("line", { class: "ax", x1: sx(0), x2: sx(0), y1: m.t, y2: H - m.b }));
+  ticks(lo, hi).forEach(v => { const t = S("text", { x: sx(v), y: H - m.b + 13, "text-anchor": "middle" }); t.textContent = +v.toFixed(2); svg.append(t); });
+  if (opts.xl) { const t = S("text", { x: (m.l + W - m.r) / 2, y: H - 3, "text-anchor": "middle", style: "fill:var(--ink2)" }); t.textContent = opts.xl; svg.append(t); }
+  host.append(svg);
+}
+function table(host, cols, rows, opts = {}) {
+  let key = opts.sort || null, asc = opts.asc ?? true; const wrap = el("div", { class: "tbl" }); host.append(wrap);
+  const draw = () => { const r = key == null ? rows : [...rows].sort((a, b) => { const x = a[key], y = b[key]; if (x == null) return 1; if (y == null) return -1; return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1); });
+    const t = el("table"); const hr = el("tr"); cols.forEach(c => hr.append(el("th", { on: { click: () => { if (key === c.k) asc = !asc; else { key = c.k; asc = true; } draw(); } } }, c.h + (key === c.k ? (asc ? " ▲" : " ▼") : ""))));
+    t.append(el("thead", {}, hr)); const tb = el("tbody"); r.slice(0, opts.max || 400).forEach(x => { const tr = el("tr"); cols.forEach(c => { const v = x[c.k]; const td = el("td", {}, c.f ? c.f(v, x) : (v ?? "–")); if (c.click) { td.style.cursor = "pointer"; td.style.color = "var(--accent)"; td.addEventListener("click", () => c.click(x)); } tr.append(td); }); tb.append(tr); });
+    t.append(tb); wrap.replaceChildren(t); if (r.length > (opts.max || 400)) wrap.append(el("div", { class: "note" }, `showing ${opts.max || 400} of ${r.length} rows`)); };
+  draw();
+}
+function sel(label, opts, val, on) { const s = el("select", { on: { change: e => on(e.target.value) } }, ...opts.map(o => { const [v, t] = Array.isArray(o) ? o : [o, o]; const op = el("option", { value: v }, t); if (v === val) op.selected = true; return op; })); return el("label", {}, label, s); }
+function card(title, note) { const c = el("div", { class: "card" }, el("h2", {}, title)); if (note) c.append(el("p", { class: "note", html: note })); return c; }
+// ---------------- data indexes (variant-aware: "<name>__nochaos" = flagged chaotic / partial nuclei excluded)
+const cache = {}, missing = new Set();
+function V(name) { if (state.chaos === "exclude") { if (D[name + "__nochaos"]) return D[name + "__nochaos"]; if (D[name]) missing.add(name); } return D[name]; }
+function memo(key, f) { const k = key + "|" + state.chaos; return k in cache ? cache[k] : (cache[k] = f()); }
+const PREVt = () => memo("prev", () => tbl(V("prevalence")));
+const PI = () => memo("PI()", () => { const o = {}; PREVt().forEach(r => o[r.celltype + "|" + r.chrom + "|" + r.cat] = r); return o; });
+const LIBP = () => memo("libp", () => tbl(V("lib_prev")));
+const PSI = () => memo("PSI", () => { const o = {}; if (V("prevalence_sex")) tbl(V("prevalence_sex")).forEach(r => o[r.celltype + "|" + r.chrom + "|" + r.cat + "|" + r.sex] = r); return o; });
+// original CHASM call set (EmiliaCXY repo as published): Prevalence main heatmap + bar chart only, chosen with the "Call set" control
+const ALTK = () => state.callset === "cd" ? "cd" : "orig";   // alternative call sets: orig = original CHASM, cd = CHASM chromosome dispersion (2026-11-09)
+const ORIG = () => state.callset !== "svd" && D[ALTK() + "_prevalence"];
+const POI = () => memo("POI" + ALTK(), () => { const o = {}; tbl(D[ALTK() + "_prevalence"]).forEach(r => o[r.celltype + "|" + r.chrom + "|" + r.cat] = r); return o; });
+const POS = () => memo("POS" + ALTK(), () => { const o = {}; tbl(D[ALTK() + "_prevalence_sex"]).forEach(r => o[r.celltype + "|" + r.chrom + "|" + r.cat + "|" + r.sex] = r); return o; });
+const PX = (ct, ch, cat) => ORIG() ? (state.sex === "both" ? POI()[`${ct}|${ch}|${cat}`] : POS()[`${ct}|${ch}|${cat}|${state.sex}`])
+                                   : (state.sex === "both" ? PI()[`${ct}|${ch}|${cat}`] : PSI()[`${ct}|${ch}|${cat}|${state.sex}`]);   // sex-stratified prevalence (kidney_atlas_202)
+const BUR = () => memo("bur", () => tbl(V("burden")));
+const BBC = () => memo("bbc", () => { const o = {}; BUR().forEach(r => (o[r.celltype] ||= []).push(r)); return o; });
+const BBG = () => memo("bbg", () => { const o = {}; BUR().forEach(r => (o[r.gene] ||= []).push(r)); return o; });
+const BGs = () => memo("bg", () => tbl(V("burden_gsea")));
+const CC = () => memo("cc", () => V("chrom_contrasts") ? tbl(V("chrom_contrasts")) : []);
+const CCI = () => memo("cci", () => { const o = {}; CC().forEach(r => o[`${r.celltype}__${r.chrom}__${r.dir}`] = r); return o; });
+const CG = () => memo("cg", () => V("chrom_gsea") ? tbl(V("chrom_gsea")) : []);
+const state = { chaos: "include", mscope: "OVERALL", tab: "prev", dir: "loss", metric: "pct", scope: "both", hct: "ALL", hch: "ALL", hnorm: "own", hlog: "lin", hsm: "3", hcls: "neutral,loss_whole,loss_sub,gain_whole,gain_sub,null", cat: "ALL", ct: "PCT", chrom: "chr1", cdir: "loss", bct: "OVERALL", gene: "DCLK1", gscope: "trans", yHeat: "on", yDis: "on", yPtv: "on", sex: "both", callset: "svd" };
+// ---------------- tabs
+const TABS = [["prev", "Prevalence"], ["dens", "Fragment distributions"], ["rna", "RNA dosage"], ["burden", "Burden DE"], ["chrom", "Chromosome × cell type DE"], ["motif", "TF motifs (chromVAR)"], ["gene", "Gene lookup"], ["notes", "Methods"]];   // kidney_atlas_202: new order; Loss of Y moved into Prevalence   // 2026-10-27: Pathways -> Burden DE, Disease & PT_VCAM1 -> Prevalence
+function nav() { $("#tabs").replaceChildren(...TABS.map(([k, t]) => el("button", { class: state.tab === k ? "on" : "", on: { click: () => { state.tab = k; render(); } } }, t))); }
+function render() { nav(); missing.clear(); $("#chaos").value = state.chaos; const m = $("#main"); m.replaceChildren(); ({ prev: tPrev, dens: tDens, chrom: tChrom, rna: tRna, burden: tBurden, path: tPath, motif: tMotif, gene: tGene, disease: tDisease, loy: tLoy, notes: tNotes })[state.tab](m); hideTip();
+  if (state.chaos === "exclude") { const n = missing.size ? `<span class="warn">Not yet available with chaotic nuclei excluded: ${[...missing].join(", ")}. Those panels show the version with all nuclei.</span>` : "Chaotic / partial nuclei (4.4% of nuclei: any chromosome with normalized ratio ≥ 8, or > 25% of the genome altered) are excluded from every panel on this tab.";
+    m.prepend(el("div", { class: "card", style: "border-color:var(--gain)" }, el("p", { class: "note", style: "margin:0", html: n }))); } }
+// ---------------- Prevalence
+const LOYC = () => memo("loyc", () => { const o = {}; if (D.loy_ct_cat) tbl(D.loy_ct_cat).forEach(r => o[`${r.celltype}|${r.cat}`] = r); return o; });
+const yOK = dirn => dirn === "loss" || dirn === "any";   // LOY is a loss
+const ySel = (key, label) => sel(label, [["on", "shown"], ["off", "hidden"]], state[key], v => { state[key] = v; render(); });
+function anyByCt(dir, cat) { const o = {}; const LP = ORIG() ? memo("olibp" + ALTK(), () => tbl(D[ALTK() + "_lib_prev"])) : LIBP(); CTS.forEach(ct => { const L = LP.filter(r => r.celltype === ct && (cat === "ALL" || r.cat === cat) && (state.sex === "both" || r.sex === state.sex)); const n = L.reduce((a, r) => a + r.n, 0); o[ct] = n ? L.reduce((a, r) => a + r.n * r["pct_any_" + dir], 0) / n : null; }); return o; }
+function tPrev(m) { tPrevMain(m); tDisease(m); tLoy(m); tPtv(m); }   // kidney_atlas_202: LOY content before PT_VCAM1 vs PCT, which is last   // disease / PT_VCAM1 panels (formerly their own tab) at the end
+function tPrevMain(m) {
+  const c = card("Prevalence of somatic CNA by chromosome and cell type", "Percentage of each cell type's nuclei with a called loss or gain on each chromosome (whole- or sub-chromosomal). Depth-adjusted O/E = observed calls / expected from the same library × chromosome × sequencing-depth decile (1 = average). Click a cell to open its expression contrast.");
+  const ctl = el("div", { class: "ctl" },
+    ...(D.orig_prevalence || D.cd_prevalence ? [sel("Call set", [["svd", "CHASM wavelet SVD"], ...(D.cd_prevalence ? [["cd", "CHASM chromosome dispersion"]] : []), ...(D.orig_prevalence ? [["orig", "Original CHASM (repo, as published)"]] : [])], state.callset, v => { state.callset = v; render(); })] : []),
+    sel("Direction", [["loss", "Losses"], ["gain", "Gains"], ["any", "Both (loss or gain)"]], state.dir, v => { state.dir = v; render(); }),
+    sel("Scope", [["both", "whole + sub-chromosomal"], ["whole", "whole chromosome only"], ["sub", "sub-chromosomal only"]], state.scope, v => { state.scope = v; render(); }),
+    sel("Metric", [["pct", "% of cells"], ["oe", "depth-adjusted O/E"]], state.metric, v => { state.metric = v; render(); }),
+    sel("Tissue", ["ALL", "Control", "CKD", "AKI"], state.cat, v => { state.cat = v; render(); }),
+    sel("Sex", [["both", "both"], ["male", "male (XY)"], ["female", "female (XX)"]], state.sex, v => { state.sex = v; render(); }),
+    ySel("yHeat", "chrY (LOY) column"));
+  c.append(ctl);
+  if (state.metric === "oe" && state.scope !== "both") c.append(el("p", { class: "note" }, "O/E is available for whole + sub-chromosomal calls only; showing % of cells."));
+  if (state.metric === "oe" && state.sex !== "both") c.append(el("p", { class: "note" }, "Depth-adjusted O/E is computed over both sexes; showing % of cells for the selected sex."));
+  if (ORIG() && ALTK() === "cd") { const om = D.cd_meta; c.append(el("p", { class: "note", html: `<b>CHASM chromosome dispersion call set</b> (same model as the rat data): per-nucleus leave-one-chromosome-out GC correction of 1 Mb fragment bins summed per chromosome; expected chromosome share = mode of the cell type's share within the library; chromosome-specific negative-binomial dispersion (untrimmed); BH within library; loss or gain at padj < 0.001. Whole chromosomes only (sub-chromosomal = 0). Denominator = all ${om.n_annotated.toLocaleString()} annotated nuclei in ${om.n_libraries} libraries. Matched shuffled-bin null: ${om.null_pct}% of nuclei with an autosomal call (real ${om.real_pct}%). Shown on this card and the bar chart below only; % of cells only; the chaotic-nuclei setting does not apply.` }));
+    if (state.metric === "oe") c.append(el("p", { class: "note" }, "Depth-adjusted O/E is not computed for this call set in the explorer; showing % of cells.")); }
+  else if (ORIG()) { const om = D.orig_meta; c.append(el("p", { class: "note", html: `<b>Original CHASM call set</b> (github.com/EmiliaCXY/CHASM, commit 7af5239, run as published): raw 1 Mb fragment bins (no GC correction), robust PCA, CBS (alpha 0.005), CN = round(2 × obs/exp); chromosome-level negative-binomial test with package defaults; <code>merge_calls</code> (whole-chromosome segments take the NB result). A call = final CN ≠ 2; no size, z or null filter. Denominator = nuclei the package tested (${om.n_tested.toLocaleString()} of ${om.n_annotated.toLocaleString()}; its NB step keeps library sizes 5,000–60,000 only). Shown on this card and the bar chart below only; % of cells only; the chaotic-nuclei setting does not apply.` }));
+    if (state.metric === "oe") c.append(el("p", { class: "note" }, "Depth-adjusted O/E is not computed for the original call set; showing % of cells.")); }
+  const met = state.metric === "oe" && state.scope === "both" && state.sex === "both" && !ORIG() ? "oe" : "pct";
+  if (state.sex !== "both") c.append(el("p", { class: "note" }, `Sex from chrY presence per library (XY / XX, as in the Loss of Y section), not the clinical record. Showing ${state.sex} donors only.`));
+  const key = met === "oe" ? "oe_" + state.dir : "pct_" + state.dir + (state.scope === "both" ? "" : "_" + state.scope);
+  const cat = met === "oe" ? "ALL" : state.cat; if (met === "oe" && state.cat !== "ALL") c.append(el("p", { class: "note" }, "O/E is computed over all tissue categories."));
+  const vals = CTS.flatMap(ct => CH.map(ch => PX(ct, ch, cat)?.[key])).filter(v => v != null);
+  const vmax = vals.sort((a, b) => a - b)[Math.floor(vals.length * .98)] || 1;
+  const anyc = anyByCt(state.dir, cat);
+  const showY = state.yHeat === "on" && D.loy_ct_cat;
+  const cols = showY ? [...CH, "chrY", "any"] : [...CH, "any"];
+  const yv = ct => (met === "oe" || state.scope === "sub" || !yOK(state.dir) || state.sex === "female") ? null : LOYC()[`${ct}|${cat}`]?.loy_pct;
+  if (showY) c.append(el("p", { class: "note" }, "chrY column = loss of Y: estimated % of male (XY) nuclei with LOY (depth-aware mixture model, see the Loss of Y section below); whole-chromosome, losses only, % of cells only. Its denominator is male nuclei, not all nuclei, and it is not counted in 'any'."));
+  heatmap(c, CTS, cols, (ct, ch) => ch === "chrY" ? yv(ct) : ch === "any" ? (met === "oe" || state.scope !== "both" ? null : anyc[ct]) : PX(ct, ch, cat)?.[key],
+    (v, ct, ch) => ch === "any" ? seq(DCOL(state.dir), v / (state.dir === "any" ? 65 : 50)) : met === "oe" ? div(Math.log2(Math.max(v, .05)) / 1.5) : seq(DCOL(state.dir), v / vmax),
+    { colLab: CL, cw: 30, label: v => met === "oe" ? v.toFixed(2) : (v >= 10 ? v.toFixed(0) : v.toFixed(1)),
+      tip: (ct, ch, v) => { const dn = state.dir === "any" ? "CNA (loss or gain)" : state.dir; if (ch === "chrY") { if (state.sex === "female") return `<b>${ct} · chrY</b><br>female (XX) donors: no chromosome Y`; const r = LOYC()[`${ct}|${cat}`]; return r ? `<b>${ct} · chrY</b> (${cat})<br>loss of Y: ${fmt(r.loy_pct, 1)}% of ${r.n_male.toLocaleString()} male nuclei (${r.n_libs} XY libraries)` + (v == null ? "<br>(shown for losses, % of cells, whole or both scopes only)" : "") : "no XY nuclei"; } if (ch === "any") return `${ct}: ${fmt(v, 1)}% of cells with ≥ 1 ${dn}`; const r = PX(ct, ch, cat); return r ? `<b>${ct} · ${ch}</b> (${cat})<br>${dn}: ${r["n_" + state.dir]} of ${r.n_cells} cells (${fmt(r["pct_" + state.dir])}%)<br>loss ${fmt(r.pct_loss)}% · gain ${fmt(r.pct_gain)}%<br>whole chromosome: ${fmt(r[`pct_${state.dir}_whole`])}% · sub-chromosomal only: ${fmt(r[`pct_${state.dir}_sub`])}%<br>depth-adjusted O/E: ${fmt(r["oe_" + state.dir])}<br><i>click: expression contrast${state.dir === "any" ? " (loss)" : ""}</i>` : "–"; },
+      click: (ct, ch) => { if (ch === "any" || ch === "chrY") return; state.ct = ct; state.chrom = ch; state.cdir = state.dir === "any" ? "loss" : state.dir; state.tab = "chrom"; render(); } });
+  m.append(c);
+  // chromosome totals
+  const c2 = card("All cells: % with a call per chromosome", "Pooled over cell types (" + cat + ").");
+  const sfx = state.scope === "both" ? "" : "_" + state.scope; c2.querySelector(".note").textContent = `${ORIG() ? (ALTK() === "cd" ? "CHASM chromosome dispersion call set. " : "Original CHASM call set. ") : ""}Pooled over cell types (${cat}${state.sex === "both" ? "" : ", " + state.sex + " donors"}); ${state.scope === "both" ? "whole + sub-chromosomal" : state.scope === "whole" ? "whole chromosome only" : "sub-chromosomal only"}.`;
+  const tot = CH.map(ch => { const rs = CTS.map(ct => PX(ct, ch, cat)).filter(Boolean); const n = rs.reduce((a, r) => a + r.n_cells, 0); return { ch, loss: n ? 100 * rs.reduce((a, r) => a + r["n_loss" + sfx], 0) / n : null, gain: n ? 100 * rs.reduce((a, r) => a + r["n_gain" + sfx], 0) / n : null }; });
+  const yAll = LOYC()[`ALL|${cat}`]; if (state.yHeat === "on" && yAll && state.scope !== "sub" && state.sex !== "female") { tot.push({ ch: "chrY", loss: yAll.loy_pct, gain: null, y: yAll });
+    c2.querySelector(".note").textContent += ` chrY = loss of Y, % of ${yAll.n_male.toLocaleString()} male nuclei (whole chromosome; toggle with the chrY column control above).`; }
+  const W = 900, H = 220, mm = { l: 40, r: 10, t: 10, b: 28 }, svg = S("svg", { width: "100%", viewBox: `0 0 ${W} ${H}` });
+  const ym = Math.max(...tot.flatMap(t => [t.loss, t.gain]).filter(v => v != null)) * 1.1; const [, sy] = axes(svg, 0, tot.length, 0, ym, W, H, mm, "", "% cells", []);
+  const bw = (W - mm.l - mm.r) / tot.length;
+  tot.forEach((t, i) => { [["loss", 0], ["gain", 1]].filter(([k]) => t[k] != null).forEach(([k, o]) => { const r = S("rect", { x: mm.l + i * bw + 3 + o * (bw - 6) / 2, y: sy(t[k]), width: (bw - 6) / 2, height: sy(0) - sy(t[k]), fill: css(k === "loss" ? "--loss" : "--gain") });
+    if (t.y) r.setAttribute("fill-opacity", .7);
+    r.addEventListener("mousemove", e => showTip(e, t.y ? `chrY loss (LOY): ${fmt(t[k])}% of ${t.y.n_male.toLocaleString()} male nuclei` : `${t.ch} ${k}: ${fmt(t[k])}% of cells`)); r.addEventListener("mouseleave", hideTip); svg.append(r); });
+    const tx = S("text", { x: mm.l + i * bw + bw / 2, y: H - mm.b + 13, "text-anchor": "middle" }); tx.textContent = CL(t.ch); svg.append(tx); });
+  c2.append(svg, el("div", { class: "note" }, el("span", { style: "color:var(--loss)" }, "■ loss  "), el("span", { style: "color:var(--gain)" }, "■ gain")));
+  m.append(c2);
+}
+// ---------------- Fragment distributions
+const CLSN = { neutral: ["no call on this chromosome", "#8a8984"], loss_whole: ["loss, whole chromosome", "#2a6f97"], loss_sub: ["loss, sub-chromosomal only", "#7fb3d1"],
+  gain_whole: ["gain, whole chromosome", "#b5473a"], gain_sub: ["gain, sub-chromosomal only", "#e3998d"], null: ["shuffled-bin null (no CNA)", "#c9a227"] };
+function tDens(m) {
+  const RH = V("ratio_hist"); if (!RH) { m.append(card("Fragment distributions", "<span class='warn'>Not built.</span> Run figures/scripts/03_ratio_density.py, then build_data.py and build_html.py.")); return; }
+  const c = card("Normalized fragment counts per chromosome",
+    "Each nucleus × chromosome: copy ratio from the GC-corrected 1 Mb bins without the PCA step, 2 × (reads on the chromosome ÷ expected from the reference profile, relative to the nucleus's autosomal median)², centred per library × cell type × chromosome so a neutral chromosome sits at 2 in every cell type (male chrX included). Coloured by that nucleus's final call on the chromosome; yellow = the same nuclei with bins shuffled (no CNA possible). Sub-chromosomal calls change only part of the chromosome, so they shift the whole-chromosome ratio less.");
+  const cls = state.hcls.split(",").filter(Boolean);
+  const ctl = el("div", { class: "ctl" },
+    sel("Cell type", ["ALL", ...CTS], state.hct, v => { state.hct = v; render(); }),
+    sel("Chromosome", [["ALL", "all chromosomes"], ...CH], state.hch, v => { state.hch = v; render(); }),
+    sel("Scale each class", [["own", "to its own total (shape)"], ["all", "to all nuclei (true proportions)"]], state.hnorm, v => { state.hnorm = v; render(); }),
+    sel("y axis", [["lin", "linear"], ["log", "log"]], state.hlog, v => { state.hlog = v; render(); }),
+    sel("Smoothing", [["1", "none"], ["3", "3 bins"], ["7", "7 bins"]], state.hsm, v => { state.hsm = v; render(); }));
+  const boxes = el("div", { class: "ctl" }, ...RH.classes.map(k => { const cb = el("input", { type: "checkbox" }); cb.checked = cls.includes(k);
+    cb.addEventListener("change", () => { const s2 = new Set(state.hcls.split(",").filter(Boolean)); cb.checked ? s2.add(k) : s2.delete(k); state.hcls = [...s2].join(","); render(); });
+    return el("label", {}, cb, el("span", { style: `display:inline-block;width:12px;height:3px;background:${CLSN[k][1]};margin-right:3px` }), CLSN[k][0]); }));
+  c.append(ctl, boxes); m.append(c);
+  const d = RH.data[state.hct]?.[state.hch]; if (!d) { c.append(el("p", { class: "warn" }, "no data")); return; }
+  const E = RH.edges, mid = E.slice(0, -1).map((e, i) => (e + E[i + 1]) / 2), bw = E[1] - E[0];
+  const totReal = ["neutral", "loss_whole", "loss_sub", "gain_whole", "gain_sub"].reduce((a, k) => a + (d[k] ? d[k].reduce((x, y) => x + y, 0) : 0), 0);
+  const curves = cls.filter(k => d[k]).map(k => { const h = d[k], n = h.reduce((a, b) => a + b, 0); const den = state.hnorm === "own" || k === "null" ? n : totReal; const w = +state.hsm, hw = (w - 1) / 2, hs = h.map((_, i) => { let a = 0, c3 = 0; for (let j = Math.max(0, i - hw); j <= Math.min(h.length - 2, i + hw); j++) { a += h[j]; c3++; } return i === h.length - 1 ? h[i] : a / c3; });
+    return { k, n, y: hs.map(v => v / Math.max(den, 1) / bw) }; });
+  const W = 980, Hh = 380, mm = { l: 54, r: 14, t: 12, b: 38 }, svg = S("svg", { width: "100%", viewBox: `0 0 ${W} ${Hh}` });
+  const ymax = Math.max(1e-6, ...curves.flatMap(cv => cv.y)), ymin = state.hlog === "log" ? Math.max(1e-6, Math.min(...curves.flatMap(cv => cv.y.filter(v => v > 0))) ) : 0;
+  const XM = E[E.length - 1]; const sx = v => mm.l + v / XM * (W - mm.l - mm.r);
+  const sy = state.hlog === "log" ? v => Hh - mm.b - (Math.log10(Math.max(v, ymin)) - Math.log10(ymin)) / (Math.log10(ymax * 1.2) - Math.log10(ymin)) * (Hh - mm.t - mm.b) : v => Hh - mm.b - v / (ymax * 1.08) * (Hh - mm.t - mm.b);
+  svg.append(S("line", { class: "ax", x1: mm.l, x2: W - mm.r, y1: Hh - mm.b, y2: Hh - mm.b })); svg.append(S("line", { class: "ax", x1: mm.l, x2: mm.l, y1: mm.t, y2: Hh - mm.b }));
+  [...Array(Math.round(XM) + 1).keys()].forEach(v => { const tx = S("text", { x: sx(v), y: Hh - mm.b + 14, "text-anchor": "middle" }); tx.textContent = v; svg.append(tx); });
+  [1, 3, 4].forEach(v => svg.append(S("line", { x1: sx(v), x2: sx(v), y1: mm.t, y2: Hh - mm.b, stroke: css("--muted"), "stroke-dasharray": "3 3" })));
+  svg.append(S("line", { x1: sx(2), x2: sx(2), y1: mm.t, y2: Hh - mm.b, stroke: css("--ink2"), "stroke-width": .8 }));
+  const yt = state.hlog === "log" ? (() => { const o = []; for (let e = Math.ceil(Math.log10(ymin)); e <= Math.log10(ymax * 1.2); e++) o.push(10 ** e); return o; })() : ticks(0, ymax * 1.05);
+  yt.forEach(v => { svg.append(S("line", { class: "gl", x1: mm.l, x2: W - mm.r, y1: sy(v), y2: sy(v) })); const tx = S("text", { x: mm.l - 5, y: sy(v) + 3, "text-anchor": "end" }); tx.textContent = state.hlog === "log" ? v.toExponential(0) : +v.toFixed(3); svg.append(tx); });
+  const xl = S("text", { x: (mm.l + W - mm.r) / 2, y: Hh - 6, "text-anchor": "middle", style: "fill:var(--ink2)" }); xl.textContent = "normalized copy ratio on the chromosome (2 = neutral; dashed = 1, 3 and 4 copies; last bin = values ≥ 8)"; svg.append(xl);
+  const ylb = S("text", { x: 13, y: (mm.t + Hh - mm.b) / 2, "text-anchor": "middle", transform: `rotate(-90 13 ${(mm.t + Hh - mm.b) / 2})`, style: "fill:var(--ink2)" }); ylb.textContent = state.hnorm === "own" ? "density (each class sums to 1)" : "density (share of all nuclei)"; svg.append(ylb);
+  curves.forEach(cv => { const col = CLSN[cv.k][1]; const pts = mid.map((x, i) => `${sx(x)},${sy(cv.y[i])}`).join("L");
+    if (cv.k === "neutral" || cv.k === "null") svg.append(S("path", { d: `M${sx(mid[0])},${sy(state.hlog === "log" ? ymin : 0)}L${pts}L${sx(mid[mid.length - 1])},${sy(state.hlog === "log" ? ymin : 0)}Z`, fill: col, "fill-opacity": .15, stroke: "none" }));
+    const p = S("path", { d: "M" + pts, fill: "none", stroke: col, "stroke-width": cv.k === "null" ? 1.6 : 2, "stroke-dasharray": cv.k === "null" ? "5 3" : "" });
+    p.addEventListener("mousemove", e => showTip(e, `${CLSN[cv.k][0]}: n = ${cv.n.toLocaleString()}`)); p.addEventListener("mouseleave", hideTip); svg.append(p); });
+  // hover readout
+  const hl = S("line", { x1: 0, x2: 0, y1: mm.t, y2: Hh - mm.b, stroke: css("--ink2"), "stroke-width": .6, visibility: "hidden" }); svg.append(hl);
+  const ov = S("rect", { x: mm.l, y: mm.t, width: W - mm.l - mm.r, height: Hh - mm.t - mm.b, fill: "transparent" }); svg.append(ov);
+  ov.addEventListener("mousemove", e => { const r = svg.getBoundingClientRect(); const xv = ((e.clientX - r.left) * W / r.width - mm.l) / (W - mm.l - mm.r) * XM; const i = Math.max(0, Math.min(mid.length - 1, Math.floor(xv / bw)));
+    hl.setAttribute("x1", sx(mid[i])); hl.setAttribute("x2", sx(mid[i])); hl.setAttribute("visibility", "visible");
+    showTip(e, `ratio ${E[i].toFixed(2)}–${E[i + 1].toFixed(2)}<br>` + curves.map(cv => `<span style="color:${CLSN[cv.k][1]}">●</span> ${CLSN[cv.k][0]}: ${(cv.y[i] * bw * 100).toFixed(2)}%`).join("<br>")); });
+  ov.addEventListener("mouseleave", () => { hl.setAttribute("visibility", "hidden"); hideTip(); });
+  const c2 = card(`${state.hct} · ${state.hch === "ALL" ? "all chromosomes" : state.hch}`, ""); c2.append(svg); m.append(c2);
+  // separation summary
+  const q = (h, p) => { const n = h.reduce((a, b) => a + b, 0); let s = 0; for (let i = 0; i < h.length; i++) { s += h[i]; if (s >= p * n) return mid[i]; } return mid[mid.length - 1]; };
+  const ref = d.null || d.neutral; const lo = q(ref, .005), hi = q(ref, .995);
+  const rows = RH.classes.filter(k => d[k]).map(k => { const h = d[k], n = h.reduce((a, b) => a + b, 0); const below = h.reduce((a, v, i) => a + (mid[i] < lo ? v : 0), 0), above = h.reduce((a, v, i) => a + (mid[i] > hi ? v : 0), 0);
+    return { cls: CLSN[k][0], n, median: q(h, .5), p05: q(h, .05), p95: q(h, .95), below: 100 * below / Math.max(n, 1), above: 100 * above / Math.max(n, 1) }; });
+  const c3 = card("Separation from the middle of the distribution", `Share of each class outside the central 99% of the ${d.null ? "shuffled-bin null" : "neutral"} distribution (${lo.toFixed(2)}–${hi.toFixed(2)}). Calls that clearly separate have most of their mass beyond these limits (losses below, gains above).`);
+  table(c3, [{ k: "cls", h: "class" }, { k: "n", h: "nuclei × chrom", f: v => v.toLocaleString() }, { k: "median", h: "median", f: v => fmt(v) }, { k: "p05", h: "5th pct", f: v => fmt(v) }, { k: "p95", h: "95th pct", f: v => fmt(v) }, { k: "below", h: "% below null 0.5th pct", f: v => fmt(v, 1) }, { k: "above", h: "% above null 99.5th pct", f: v => fmt(v, 1) }], rows);
+  m.append(c3);
+}
+// ---------------- Chromosome x cell type DE
+function tChrom(m) {
+  if (!CC().length) { m.append(card("Chromosome × cell type DE", "<span class='warn'>Not built yet.</span> burden_de/scripts/06_chrom_celltype_de.R has not finished (it reads the multiome RNA object from the S: NAS). Re-run build_data.py and build_html.py after it completes.")); return; }
+  const c0 = card("Which contrasts exist", "Number of nuclei with a call of the selected direction on each chromosome (multiome RNA cells). A contrast was run when ≥ 3 libraries had ≥ 3 such nuclei (≥ 30 total). Click to select.");
+  c0.append(el("div", { class: "ctl" }, sel("Direction", [["loss", "Losses"], ["gain", "Gains"]], state.cdir, v => { state.cdir = v; render(); })));
+  const mx = Math.max(...CC().filter(r => r.dir === state.cdir).map(r => r.n_cna_cells));
+  heatmap(c0, CTS, CH, (ct, ch) => CCI()[`${ct}__${ch}__${state.cdir}`]?.n_cna_cells ?? null, v => seq(state.cdir === "loss" ? "#2a6f97" : "#b5473a", Math.sqrt(v / mx)),
+    { colLab: CL, cw: 28, rh: 16, label: v => v, mark: (ct, ch) => ct === state.ct && ch === state.chrom,
+      tip: (ct, ch, v) => { const r = CCI()[`${ct}__${ch}__${state.cdir}`]; return r ? `<b>${ct} · ${ch} ${state.cdir}</b><br>${r.n_cna_cells} CNA vs ${r.n_ctrl_cells} matched control nuclei, ${r.n_libs} libraries<br>cis genes median log2FC ${fmt(r.cis_median_lfc)}<br>DEGs FDR<0.05: ${r.n_deg_trans_fdr05} trans, ${r.n_deg_cis_fdr05} cis` : "not run (too few nuclei)"; },
+      click: (ct, ch, v) => { if (v == null) return; state.ct = ct; state.chrom = ch; render(); } });
+  m.append(c0);
+  const tag = `${state.ct}__${state.chrom}__${state.cdir}`, r = CCI()[tag];
+  const c = card(`${state.ct} · ${state.chrom} · ${state.cdir}`, "Nuclei with the CNA vs nuclei with no CNA anywhere, matched 1:1 within library on nucleus quality (UMIs, genes, % mito, % ribosomal, % MALAT1); pseudobulk DESeq2 ~ library + group. Genes are not masked, so cis genes (on the chromosome) show the dosage effect.");
+  c.append(el("div", { class: "ctl" }, sel("Cell type", CTS, state.ct, v => { state.ct = v; render(); }), sel("Chromosome", CH, state.chrom, v => { state.chrom = v; render(); }), sel("Direction", [["loss", "loss"], ["gain", "gain"]], state.cdir, v => { state.cdir = v; render(); })));
+  if (!r) { c.append(el("p", { class: "warn" }, "Contrast not available (too few nuclei with this call).")); m.append(c); return; }
+  const exp = state.cdir === "loss" ? -1 : 0.585;
+  c.append(el("div", { class: "kpis" }, ...[[r.n_cna_cells, "CNA nuclei"], [r.n_ctrl_cells, "matched controls"], [r.n_libs, "libraries"], [fmt(r.cis_median_lfc), `cis median log2FC (expected ${exp})`], [r.n_deg_cis_fdr05, "cis DEGs FDR<0.05"], [r.n_deg_trans_fdr05, "trans DEGs FDR<0.05"]].map(([v, t]) => el("div", { class: "kpi" }, el("b", {}, String(v)), el("span", {}, t)))));
+  m.append(c);
+  const row = el("div", { class: "row" }); m.append(row);
+  // dosage track
+  const c1 = card("Dosage track: genes on " + state.chrom, `Each dot is an expressed gene on the chromosome, by position; line = running median (31 genes). Dashed = expected single-copy ${state.cdir} (${exp}).`);
+  const T = (V("chrom_track").data[tag] || []).map(a => ({ g: a[0], x: a[1] / 1e6, y: a[2], q: a[3] }));
+  if (T.length) {
+    const W = 560, H = 300, mm = { l: 44, r: 10, t: 10, b: 34 }, svg = S("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, style: "max-width:560px" });
+    const ys = T.map(t => t.y); const yl = Math.max(1.5, ...ys.map(Math.abs).sort((a, b) => a - b).slice(0, Math.floor(ys.length * .98)));
+    const [sx, sy] = axes(svg, 0, Math.max(...T.map(t => t.x)) * 1.02, -yl, yl, W, H, mm, state.chrom + " position (Mb)", "log2 FC (CNA / control)");
+    svg.append(S("line", { x1: mm.l, x2: W - mm.r, y1: sy(exp), y2: sy(exp), stroke: css(state.cdir === "loss" ? "--loss" : "--gain"), "stroke-dasharray": "4 3" }));
+    svg.append(S("line", { class: "ax", x1: mm.l, x2: W - mm.r, y1: sy(0), y2: sy(0) }));
+    T.forEach(t => { const yv = Math.max(-yl, Math.min(yl, t.y)); const ci = S("circle", { cx: sx(t.x), cy: sy(yv), r: lt05(t.q) ? 2.6 : 1.8, fill: lt05(t.q) ? css(t.y < 0 ? "--loss" : "--gain") : css("--muted"), "fill-opacity": .7 });
+      ci.addEventListener("mousemove", e => showTip(e, `<b>${t.g}</b> ${fmt(t.x, 1)} Mb<br>log2FC ${fmt(t.y)}, FDR ${fp(t.q)}`)); ci.addEventListener("mouseleave", hideTip); svg.append(ci); });
+    const k = 15, med = T.map((t, i) => { const w = T.slice(Math.max(0, i - k), i + k + 1).map(z => z.y).sort((a, b) => a - b); return [t.x, w[Math.floor(w.length / 2)]]; });
+    svg.append(S("path", { d: "M" + med.map(([x, y]) => `${sx(x)},${sy(Math.max(-yl, Math.min(yl, y)))}`).join("L"), fill: "none", stroke: css("--ink"), "stroke-width": 1.6 }));
+    c1.append(svg);
+  } else c1.append(el("p", { class: "note" }, "no expressed cis genes"));
+  row.append(c1);
+  // volcano
+  const c2 = card("Volcano (top genes)", "Top 250 trans genes and top 80 cis genes by p-value (full table in burden_de/chrom_de/de/). Filled = FDR < 0.05; colour: cis gene = chromosome colour, trans = grey/ink.");
+  const top = tbl({ cols: V("chrom_top").cols, rows: V("chrom_top").data[tag] || [] });
+  volcano(c2, top.map(t => ({ x: t.lfc, y: nlp(t.lfcSE ? t.lfc / t.lfcSE : null, t.p), sig: lt05(t.padj), col: t.is_cis ? css(state.cdir === "loss" ? "--loss" : "--gain") : (lt05(t.padj) ? css("--ink") : css("--muted")),
+    tip: `<b>${t.gene}</b> (${t.chrom}${t.is_cis ? ", cis" : ""}) ${role(t.gene) ? "· " + role(t.gene) : ""}<br>log2FC ${fmt(t.lfc)} ± ${fmt(t.lfcSE)}<br>FDR ${fp(t.padj)}`, click: () => { state.gene = t.gene; state.tab = "gene"; render(); } })),
+    { labels: top.filter(t => !t.is_cis && lt05(t.padj)).sort((a, b) => a.p - b.p).slice(0, 8).map(t => ({ x: t.lfc, y: nlp(t.lfcSE ? t.lfc / t.lfcSE : null, t.p), g: t.gene })) });
+  row.append(c2);
+  const row2 = el("div", { class: "row" }); m.append(row2);
+  const c3 = card("Top genes", "Click a gene for the gene lookup. Role = OncoKB cancer gene list.");
+  const fsel = sel("Show", [["trans", "trans genes"], ["cis", "cis genes"], ["all", "all"]], state.gscope, v => { state.gscope = v; render(); }); c3.append(el("div", { class: "ctl" }, fsel));
+  table(c3, [{ k: "gene", h: "gene", click: x => { state.gene = x.gene; state.tab = "gene"; render(); } }, { k: "chrom", h: "chr" }, { k: "lfc", h: "log2FC", f: v => fmt(v) }, { k: "padj", h: "FDR", f: fp }, { k: "baseMean", h: "mean expr", f: v => fmt(v, 1) }, { k: "role", h: "role" }],
+    top.filter(t => state.gscope === "all" || (state.gscope === "cis") === !!t.is_cis).map(t => ({ ...t, role: role(t.gene) })), { sort: "padj" });
+  row2.append(c3);
+  const c4 = card("Hallmark pathways (trans genes)", "fgsea on the Wald statistic of genes NOT on the chromosome, so the chromosome's own dosage cannot drive them. * = FDR < 0.05; top 16 by |NES|.");
+  const gs = CG().filter(g => g.celltype === state.ct && g.chrom === state.chrom && g.dir === state.cdir && g.NES != null).sort((a, b) => Math.abs(b.NES) - Math.abs(a.NES)).slice(0, 16);
+  if (gs.length) hbars(c4, gs.map(g => ({ label: g.pathway.replace("HALLMARK_", "").replaceAll("_", " ").toLowerCase(), v: g.NES, sig: lt05(g.padj), col: css(g.NES > 0 ? "--gain" : "--loss"), tip: `${g.pathway}<br>NES ${fmt(g.NES)}, FDR ${fp(g.padj)}` })), { xl: "NES (+ = up in CNA nuclei)" });
+  else c4.append(el("p", { class: "note" }, "no GSEA result"));
+  row2.append(c4);
+}
+// ---------------- RNA dosage
+// lollipop dot plot: rows = categories, two panels (losses, gains); each row has up to two series (dark / light dots)
+function dotpanel(host, rows, series, opts) {
+  const rh = 22, lm = opts.lm || 100, W = opts.W || 360, m = { l: lm, r: 46, t: 22, b: 34 }, H = m.t + rows.length * rh + m.b;
+  const [x0, x1] = opts.range, svg = S("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, style: "max-width:" + W + "px" });
+  const sx = v => m.l + (Math.max(x0, Math.min(x1, v)) - x0) / (x1 - x0) * (W - m.l - m.r);
+  const ttl = S("text", { x: m.l, y: 12, style: "font-size:12px;font-weight:600" }); ttl.textContent = opts.title; svg.append(ttl);
+  ticks(x0, x1).forEach(v => { svg.append(S("line", { class: "gl", x1: sx(v), x2: sx(v), y1: m.t, y2: H - m.b })); const tx = S("text", { x: sx(v), y: H - m.b + 13, "text-anchor": "middle" }); tx.textContent = +v.toFixed(2); svg.append(tx); });
+  svg.append(S("line", { class: "ax", x1: sx(0), x2: sx(0), y1: m.t, y2: H - m.b }));
+  svg.append(S("line", { x1: sx(opts.ref), x2: sx(opts.ref), y1: m.t, y2: H - m.b, stroke: css("--ink"), "stroke-dasharray": "4 3" }));
+  const rt = S("text", { x: sx(opts.ref), y: m.t - 4, "text-anchor": "middle", style: "font-size:9px;fill:var(--ink2)" }); rt.textContent = opts.refLab; svg.append(rt);
+  const xl = S("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", style: "fill:var(--ink2)" }); xl.textContent = "RNA log2 observed / expected"; svg.append(xl);
+  rows.forEach((r, i) => { const y0 = m.t + i * rh + rh / 2;
+    if (opts.showLab) { const lt = S("text", { x: m.l - 6, y: y0 + 3.5, "text-anchor": "end" }); lt.textContent = r; svg.append(lt); }
+    series.forEach((s, k) => { const d = s.get(r); if (!d || d.v == null) return; const y = y0 + (k - (series.length - 1) / 2) * 7;
+      svg.append(S("line", { x1: sx(0), x2: sx(d.v), y1: y, y2: y, stroke: css("--grid"), "stroke-width": 1.2 }));
+      const c = S("circle", { cx: sx(d.v), cy: y, r: 4.2, fill: s.col, stroke: css("--ink"), "stroke-width": .5 });
+      c.addEventListener("mousemove", e => showTip(e, `<b>${r}</b> · ${s.name}<br>log2 O/E ${fmt(d.v)}${d.n != null ? `<br>n = ${d.n.toLocaleString()}` : ""}${d.libs != null ? `, ${d.libs} libraries` : ""}`)); c.addEventListener("mouseleave", hideTip); svg.append(c);
+      if (d.n != null) { const nt = S("text", { x: W - m.r + 4, y: y + 3, style: "font-size:8px;fill:var(--muted)" }); nt.textContent = d.n >= 1000 ? (d.n / 1000).toFixed(1) + "k" : d.n; svg.append(nt); } }); });
+  host.append(svg);
+}
+function legendRow(items) { return el("div", { class: "note" }, ...items.map(([c, t]) => el("span", { style: "margin-right:14px" }, el("span", { style: `display:inline-block;width:9px;height:9px;border-radius:50%;background:${c};border:1px solid var(--ink);margin-right:4px;vertical-align:-1px` }), t))); }
+function tRna(m) {
+  const RC = tbl(V("rna_celltype")).filter(r => r.chrset === "autosomes");
+  const get = (ct, cls) => { const r = RC.find(x => x.celltype === ct && x.cls === cls); return r ? { v: r.log2OE, n: r.n, libs: r.libs } : null; };
+  const order = [...CTS].sort((a, b) => (get(a, "loss whole chromosome")?.v ?? 0) - (get(b, "loss whole chromosome")?.v ?? 0));
+  const dark = css("--loss"), light = "#a9cfe3", gdark = css("--gain"), glight = "#ecb3a9";
+  const c = card("RNA dosage support by cell type (multiome)", "RNA log2 observed/expected on the called segment, against the same library × cell type (neutral segments ≈ 0 in every cell type). Dashed line = single-copy expectation. Grey numbers = cell × segment calls. Support tracks RNA depth: strongest in proximal tubule, weakest in lymphocytes.");
+  const row = el("div", { class: "row" }); c.append(row);
+  const h1 = el("div"), h2 = el("div"); row.append(h1, h2);
+  dotpanel(h1, order, [{ name: "whole chromosome", col: dark, get: ct => get(ct, "loss whole chromosome") }, { name: "sub-chromosomal (≥ 20 Mb)", col: light, get: ct => get(ct, "loss sub-chromosomal (>= 20 Mb)") }],
+    { title: "Losses", range: [-1.6, 0.1], ref: -1, refLab: "1 copy lost", showLab: true, W: 470, lm: 100 });
+  dotpanel(h2, order, [{ name: "whole chromosome", col: gdark, get: ct => get(ct, "gain whole chromosome") }, { name: "sub-chromosomal (≥ 50 Mb)", col: glight, get: ct => get(ct, "gain sub-chromosomal (>= 50 Mb)") }],
+    { title: "Gains", range: [-0.1, 0.8], ref: 0.585, refLab: "1 copy gained", showLab: true, W: 470, lm: 100 });
+  c.append(legendRow([[dark, "loss, whole chromosome"], [light, "loss, sub-chromosomal ≥ 20 Mb"], [gdark, "gain, whole chromosome"], [glight, "gain, sub-chromosomal ≥ 50 Mb"]]));
+  m.append(c);
+  const RCH = tbl(V("rna_chrom")); const gch = (ch, k) => { const r = RCH.find(x => x.chrom === ch && x.cls === k); return r ? { v: r.median, n: r.n } : null; };
+  const c2 = card("RNA dosage by chromosome (whole-chromosome calls)", "Median per-cell RNA log2 O/E on the called chromosome. chr11 and chr19 losses are weaker (−0.6, −0.3), so treat those calls with caution.");
+  const row2 = el("div", { class: "row" }); c2.append(row2); const k1 = el("div"), k2 = el("div"); row2.append(k1, k2);
+  dotpanel(k1, CH, [{ name: "whole-chromosome loss", col: dark, get: ch => gch(ch, "loss_whole") }], { title: "Losses", range: [-1.6, 0.1], ref: -1, refLab: "1 copy lost", showLab: true, W: 470, lm: 60 });
+  dotpanel(k2, CH, [{ name: "whole-chromosome gain", col: gdark, get: ch => gch(ch, "gain_whole") }], { title: "Gains", range: [-0.1, 0.8], ref: 0.585, refLab: "1 copy gained", showLab: true, W: 470, lm: 60 });
+  m.append(c2);
+}
+// ---------------- Burden DE
+function tBurden(m) {
+  if (!V("burden")) { m.append(card("Burden DE", "<span class='warn'>Not yet available.</span> The joint burden DE (all 202 libraries) is still running; this tab fills in when the explorer is rebuilt.")); return; }
+  const cts = ["OVERALL", ...CTS.filter(c => BBC()[c])];
+  const c = card("Genes associated with somatic CNA burden", "Burden = autosomal CNA events per nucleus (0 / 1 / 2+). Each burden nucleus is matched 1:1 to a quality-matched neutral nucleus in the same library × cell type; pseudobulk DESeq2 ~ library + stratum + quality + burden dose. Genes inside a nucleus's own CNA segments are masked (trans effects). OVERALL = inverse-variance meta-analysis across cell types. log2FC is per burden step.");
+  c.append(el("div", { class: "ctl" }, sel("Cell type", cts, state.bct, v => { state.bct = v; render(); })));
+  const rows = BBC()[state.bct] || [];
+  const nu = rows.filter(r => lt05(r.padj) && r.lfc > 0).length, nd = rows.filter(r => lt05(r.padj) && r.lfc < 0).length;
+  c.append(el("div", { class: "kpis" }, ...[[rows.length, "genes tested"], [nu, "up FDR<0.05"], [nd, "down FDR<0.05"]].map(([v, t]) => el("div", { class: "kpi" }, el("b", {}, String(v)), el("span", {}, t)))));
+  m.append(c);
+  const row = el("div", { class: "row" }); m.append(row);
+  const c1 = card("Volcano", "Oncogenes (OncoKB) red, tumour suppressors blue. Click a dot for the gene lookup.");
+  volcano(c1, rows.map(r => { const ro = OK[r.gene]; return { x: r.lfc, y: nlp(r.stat, r.p), sig: lt05(r.padj), col: ro === "ONCOGENE" ? css("--gain") : ro === "TSG" ? css("--loss") : (lt05(r.padj) ? css("--ink") : css("--muted")),
+    tip: `<b>${r.gene}</b> (${r.chrom}) ${role(r.gene) ? "· " + role(r.gene) : ""}<br>log2FC/step ${fmt(r.lfc, 3)}<br>FDR ${fp(r.padj)}`, click: () => { state.gene = r.gene; state.tab = "gene"; render(); } }; }),
+    { xl: "log2FC per burden step", labels: rows.filter(r => lt05(r.padj)).sort((a, b) => Math.abs(b.stat) - Math.abs(a.stat)).slice(0, 12).map(r => ({ x: r.lfc, y: nlp(r.stat, r.p), g: r.gene })) });
+  row.append(c1);
+  const c2 = card("Genes", "Sorted by FDR. Type in the box to filter by gene name or role.");
+  const inp = el("input", { placeholder: "filter (e.g. MDM2, oncogene)", value: "" }); c2.append(el("div", { class: "ctl" }, inp)); const host = el("div"); c2.append(host);
+  const draw = () => { host.replaceChildren(); const q = inp.value.trim().toUpperCase(); table(host, [{ k: "gene", h: "gene", click: x => { state.gene = x.gene; state.tab = "gene"; render(); } }, { k: "chrom", h: "chr" }, { k: "lfc", h: "log2FC/step", f: v => fmt(v, 3) }, { k: "padj", h: "FDR", f: fp }, { k: "role", h: "role" }],
+    rows.map(r => ({ ...r, role: role(r.gene) })).filter(r => !q || r.gene.toUpperCase().includes(q) || r.role.toUpperCase().includes(q)), { sort: "padj" }); };
+  inp.addEventListener("input", draw); draw(); row.append(c2);
+  const OE = tbl(V("onco_enrich")).filter(r => r.celltype === state.bct);
+  const c3 = card("Oncogenes and tumour suppressors", "Fisher tests: are oncogenes over-represented among up genes, tumour suppressors among down genes (and the reverse directions as controls)? Rank tests compare the Wald statistic of each class with all other genes.");
+  table(c3, [{ k: "test", h: "test" }, { k: "n_role_hits", h: "hits" }, { k: "n_role_tested", h: "class tested" }, { k: "n_sig", h: "DEGs" }, { k: "odds_ratio", h: "OR", f: v => fmt(v) }, { k: "p_fisher", h: "p (Fisher)", f: fp }, { k: "median_stat_role", h: "median stat class", f: v => fmt(v, 3) }, { k: "p_mannwhitney", h: "p (rank)", f: fp }], OE);
+  m.append(c3);
+  tPath(m);   // Hallmark pathways (formerly the Pathways tab)
+}
+// ---------------- Pathways
+function tPath(m) {
+  const cols = ["OVERALL", ...CTS.filter(c => BGs().some(g => g.celltype === c))];
+  const sig = [...new Set(BGs().filter(g => lt05(g.padj)).map(g => g.pathway))];
+  const mean = p => cols.reduce((a, c) => a + (BGs().find(g => g.celltype === c && g.pathway === p)?.NES || 0), 0);
+  sig.sort((a, b) => mean(b) - mean(a));
+  const c = card("Hallmark pathways associated with CNA burden", "fgsea NES on the burden Wald statistic (OVERALL: meta z). Dot = FDR < 0.05. Click a cell for its leading-edge genes.");
+  const le = el("div", { class: "note" });
+  heatmap(c, sig, cols, (p, ct) => BGs().find(g => g.celltype === ct && g.pathway === p)?.NES ?? null, v => div(v / 2.6), { rowLab: p => p.replace("HALLMARK_", "").replaceAll("_", " ").toLowerCase(), lm: 230, cw: 44, tm: 60,
+    colLab: c2 => c2.length > 7 ? c2.slice(0, 7) + "…" : c2, mark: (p, ct) => lt05(BGs().find(g => g.celltype === ct && g.pathway === p)?.padj),
+    tip: (p, ct, v) => { const g = BGs().find(x => x.celltype === ct && x.pathway === p); return g ? `${ct}<br>${p}<br>NES ${fmt(v)}, FDR ${fp(g.padj)}` : "–"; },
+    click: (p, ct) => { const g = BGs().find(x => x.celltype === ct && x.pathway === p); le.innerHTML = g ? `<b>${ct} · ${p}</b> (NES ${fmt(g.NES)}, FDR ${fp(g.padj)}) leading edge: ${String(g.leadingEdge || "").split(";").slice(0, 60).join(", ")}` : ""; } });
+  c.append(le); m.append(c);
+}
+// ---------------- TF motifs
+function tMotif(m) {
+  const MB = V("motif_burden"); if (!MB) { m.append(card("TF motif accessibility vs CNA burden", "<span class='warn'>Not built yet.</span> chromVAR (motif/scripts/01_chromvar.R) is still running on the 99 libraries; the association (02_motif_burden.R) and this tab are filled in automatically when it finishes.")); return; }
+  const R = tbl(MB); const scopes = ["OVERALL", ...CTS.filter(c => R.some(r => r.scope === c))];
+  const c = card("TF motif accessibility vs somatic CNA burden (chromVAR)", "chromVAR deviation z for 746 JASPAR2020 vertebrate motifs (GC-matched background peaks). Each burden nucleus (1 or 2+ events) is matched to a neutral nucleus in the same library × cell type on reads in peaks, FRiP and promoter-read fraction; effect = change in deviation z per burden step (library × cell type × stratum units, weighted). cis_index = how much the motif's peaks sit on the chromosomes these nuclei lost or gained (CNA calls come from the same ATAC reads, so motifs concentrated on altered chromosomes can shift without any TF change).");
+  c.append(el("div", { class: "ctl" }, sel("Scope", scopes, state.mscope, v => { state.mscope = v; render(); })));
+  const rows = R.filter(r => r.scope === state.mscope); const nu = rows.filter(r => lt05(r.padj) && r.effect > 0).length, nd = rows.filter(r => lt05(r.padj) && r.effect < 0).length;
+  c.append(el("div", { class: "kpis" }, ...[[rows.length, "motifs"], [nu, "more accessible FDR<0.05"], [nd, "less accessible FDR<0.05"], [rows[0]?.n_units ?? "–", "library × cell type units"], [fmt(rows[0]?.cis_cor), "corr(effect, cis_index) across motifs"]].map(([v, x]) => el("div", { class: "kpi" }, el("b", {}, String(v)), el("span", {}, x)))));
+  m.append(c);
+  const row = el("div", { class: "row" }); m.append(row);
+  const c1 = card("Volcano", "Filled = FDR < 0.05. Colour: more (red) or less (blue) accessible with burden.");
+  volcano(c1, rows.map(r => ({ x: r.effect, y: nlp(r.se ? r.effect / r.se : null, r.p), sig: lt05(r.padj), col: lt05(r.padj) ? css(r.effect > 0 ? "--gain" : "--loss") : css("--muted"),
+    tip: `<b>${r.tf}</b> (${r.motif.split("_")[0]})<br>Δz per step ${fmt(r.effect, 3)} ± ${fmt(r.se, 3)}<br>FDR ${fp(r.padj)} · ${r.n_units} units<br>cis_index ${fmt(r.cis_index, 4)}` })),
+    { xl: "Δ deviation z per burden step", labels: rows.filter(r => lt05(r.padj)).sort((a, b) => a.p - b.p).slice(0, 12).map(r => ({ x: r.effect, y: nlp(r.se ? r.effect / r.se : null, r.p), g: r.tf })) });
+  row.append(c1);
+  const c2 = card("Motifs", "Sorted by FDR.");
+  table(c2, [{ k: "tf", h: "TF" }, { k: "effect", h: "Δz / step", f: v => fmt(v, 3) }, { k: "se", h: "SE", f: v => fmt(v, 3) }, { k: "padj", h: "FDR", f: fp }, { k: "n_units", h: "units" }, { k: "cis_index", h: "cis index", f: v => fmt(v, 4) }], rows, { sort: "padj" });
+  row.append(c2);
+  const top = [...new Set(R.filter(r => r.scope === "OVERALL" && lt05(r.padj)).sort((a, b) => a.p - b.p).slice(0, 30).map(r => r.tf))];
+  if (top.length) { const c3 = card("Top OVERALL motifs across cell types", "Δz per burden step; dot = FDR < 0.05 in that scope.");
+    const idx = {}; R.forEach(r => idx[r.scope + "|" + r.tf] = r);
+    heatmap(c3, top, scopes, (tf, sc) => idx[sc + "|" + tf]?.effect ?? null, v => div(v / .3), { cw: 46, lm: 120, tm: 60, colLab: s => s.length > 7 ? s.slice(0, 7) + "…" : s, mark: (tf, sc) => lt05(idx[sc + "|" + tf]?.padj),
+      tip: (tf, sc, v) => `${tf} · ${sc}: Δz ${fmt(v, 3)}, FDR ${fp(idx[sc + "|" + tf]?.padj)}` });
+    m.append(c3); }
+}
+// ---------------- Gene lookup
+function tGene(m) {
+  if (!V("burden")) { m.append(card("Gene lookup", "<span class='warn'>Not yet available.</span> The joint burden DE (all 202 libraries) is still running; this tab fills in when the explorer is rebuilt.")); return; }
+  const genes = Object.keys(BBG());
+  const c = card("Gene lookup", "Burden association across cell types (log2FC per burden step, quality-matched, cis-masked) and appearances among the top genes of chromosome × cell type contrasts.");
+  const inp = el("input", { list: "glist", value: state.gene, placeholder: "gene symbol" }); const dl = el("datalist", { id: "glist" }, ...genes.slice(0, 20000).map(g => el("option", { value: g })));
+  inp.addEventListener("change", () => { state.gene = inp.value.trim().toUpperCase(); render(); });
+  c.append(el("div", { class: "ctl" }, el("label", {}, "Gene", inp), dl)); m.append(c);
+  const rs = BBG()[state.gene];
+  if (!rs) { c.append(el("p", { class: "warn" }, "Gene not tested in the burden DE (not expressed enough, or not found).")); }
+  else {
+    const chrom = rs[0].chrom; c.append(el("p", { class: "note" }, `${state.gene} · ${chrom}${role(state.gene) ? " · OncoKB: " + role(state.gene) : ""}`));
+    const ord = rs.filter(r => r.celltype !== "OVERALL").sort((a, b) => b.lfc - a.lfc); const ov = rs.find(r => r.celltype === "OVERALL");
+    hbars(c, [ov, ...ord].filter(Boolean).map(r => ({ label: r.celltype, v: r.lfc, sig: lt05(r.padj), col: css(r.lfc > 0 ? "--gain" : "--loss"), tip: `${r.celltype}: log2FC/step ${fmt(r.lfc, 3)}, FDR ${fp(r.padj)}` })), { lm: 110, xl: "log2FC per burden step (* FDR < 0.05)" });
+  }
+  if (V("chrom_top")) {
+    const hits = []; for (const [tag, rows] of Object.entries(V("chrom_top").data)) rows.forEach(a => { if (a[0] === state.gene) { const [ct, ch, dr] = tag.split("__"); hits.push({ ct, ch, dr, cis: a[2] ? "cis" : "trans", lfc: a[4], padj: a[7] }); } });
+    const c2 = card("In chromosome × cell type contrasts", "Only contrasts where the gene was among the top genes are listed. Click to open the contrast.");
+    if (hits.length) table(c2, [{ k: "ct", h: "cell type", click: x => { state.ct = x.ct; state.chrom = x.ch; state.cdir = x.dr; state.tab = "chrom"; render(); } }, { k: "ch", h: "chrom" }, { k: "dr", h: "dir" }, { k: "cis", h: "cis/trans" }, { k: "lfc", h: "log2FC", f: v => fmt(v) }, { k: "padj", h: "FDR", f: fp }], hits, { sort: "padj" });
+    else c2.append(el("p", { class: "note" }, "not among the top genes of any contrast")); m.append(c2);
+  }
+}
+// ---------------- Disease
+function tDisease(m) {
+  const DS = tbl(V("disease"));
+  const c = card("CNA burden by disease category", "Per-donor depth-adjusted O/E (expected from modality × chromosome × depth decile over all donors); value = median over donors. Mann–Whitney vs Control; * FDR < 0.05.");
+  c.append(el("div", { class: "ctl" }, ySel("yDis", "chrY (LOY)")));
+  ["loss", "gain"].forEach(o => { c.append(el("p", { class: "note" }, el("b", {}, o === "loss" ? "Losses" : "Gains")));
+    const rows = DS.filter(r => r.outcome === o).map(r => r.celltype);
+    heatmap(c, rows, ["Control", "CKD", "AKI"], (ct, cat) => DS.find(r => r.outcome === o && r.celltype === ct)?.["median_" + cat] ?? null, v => div(Math.log2(Math.max(v, .05)) / 1.5),
+      { cw: 70, label: (v, ct, cat) => { const r = DS.find(x => x.outcome === o && x.celltype === ct); const q = cat === "Control" ? 1 : r["fdr_" + cat + "_vs_Control"]; return v.toFixed(2) + (lt05(q) ? "*" : ""); },
+        tip: (ct, cat) => { const r = DS.find(x => x.outcome === o && x.celltype === ct); return `${ct} ${o} · ${cat}: median O/E ${fmt(r["median_" + cat])} (n = ${r["n_" + cat]} donors)` + (cat !== "Control" ? `<br>log2 vs Control ${fmt(r["log2_" + cat + "_vs_Control"])}, p ${fp(r["p_" + cat + "_vs_Control"])}, FDR ${fp(r["fdr_" + cat + "_vs_Control"])}` : ""); } }); });
+  if (state.yDis === "on" && D.loy_disease) { const LD = tbl(D.loy_disease);
+    c.append(el("p", { class: "note" }, el("b", {}, "Loss of Y"), " — per-donor estimated LOY, % of male nuclei (library × cell type with ≥ 50 male nuclei; ALL = libraries with ≥ 300); value = median over XY donors. Mann–Whitney vs Control; * FDR < 0.05. A % (not O/E), so its scale differs from the panels above."));
+    const vm = Math.max(...LD.flatMap(r => ["Control", "CKD", "AKI"].map(k => r["median_" + k] || 0)));
+    heatmap(c, LD.map(r => r.celltype), ["Control", "CKD", "AKI"], (ct, cat) => LD.find(r => r.celltype === ct)?.["median_" + cat] ?? null, v => seq(css("--loss"), v / vm),
+      { cw: 70, label: (v, ct, cat) => { const r = LD.find(x => x.celltype === ct); const q = cat === "Control" ? 1 : r["fdr_" + cat + "_vs_Control"]; return v.toFixed(1) + (lt05(q) ? "*" : ""); },
+        tip: (ct, cat) => { const r = LD.find(x => x.celltype === ct); return `${ct} LOY · ${cat}: median ${fmt(r["median_" + cat], 1)}% of male nuclei (n = ${r["n_" + cat]} donors)` + (cat !== "Control" ? `<br>p ${fp(r["p_" + cat + "_vs_Control"])}, FDR ${fp(r["fdr_" + cat + "_vs_Control"])}` : ""); } }); }
+  m.append(c);
+}
+function tPtv(m) {
+  const PV = tbl(V("ptvcam1"));
+  const c2 = card("PT_VCAM1 vs PCT by chromosome", "Per-library paired log2(PT_VCAM1 / PCT) of depth-adjusted O/E, median and bootstrap 95% CI; * BH FDR < 0.05.");
+  c2.append(el("div", { class: "ctl" }, ySel("yPtv", "chrY (LOY)")));
+  const LP = state.yPtv === "on" && D.loy_ptv ? D.loy_ptv : null;
+  if (LP) c2.append(el("p", { class: "note" }, `chrY (losses panel) = loss of Y: per-library paired log2((PT_VCAM1 % + 0.5) / (PCT % + 0.5)) of estimated LOY % of male nuclei (${LP.n_libs} XY libraries with ≥ 20 male nuclei of each; median ${fmt(LP.pct_PT_VCAM1, 1)}% vs ${fmt(LP.pct_PCT, 1)}%), bootstrap CI, Wilcoxon p (not FDR-adjusted with the autosomes).`));
+  const row = el("div", { class: "row" }); c2.append(row);
+  ["gain", "loss"].forEach(o => { const h = el("div"); h.append(el("p", { class: "note" }, el("b", {}, o === "gain" ? "Gains" : "Losses")));
+    hbars(h, [...CH, "all"].map(ch => PV.find(r => r.outcome === o && r.chrom === ch)).filter(Boolean).concat(o === "loss" && LP ? [{ chrom: "chrY", median_log2: LP.median_log2, lo: LP.lo, hi: LP.hi, frac_VCAM1_higher: LP.frac_VCAM1_higher, n_libs: LP.n_libs, fdr: LP.p }] : []).map(r => ({ label: r.chrom, v: r.median_log2, sig: lt05(r.fdr), col: css(r.median_log2 > 0 ? "--gain" : "--loss"),
+      tip: `${r.chrom} ${o}: log2 ${fmt(r.median_log2)} [${fmt(r.lo)}, ${fmt(r.hi)}]<br>PT_VCAM1 higher in ${fmt(100 * r.frac_VCAM1_higher, 0)}% of ${r.n_libs} libraries<br>FDR ${fp(r.fdr)}` })), { lm: 50, W: 420, xl: "log2 PT_VCAM1 / PCT" }); row.append(h); });
+  m.append(c2);
+}
+// ---------------- Loss of chromosome Y (loy/; 2026-10-27)
+function xyScatter(host, pts, opts) {   // pts: {x, y, col, tip}; plain x-y scatter with optional reference lines
+  const W = opts.W || 460, H = opts.H || 300, m = { l: 46, r: 12, t: 14, b: 36 };
+  const svg = S("svg", { width: "100%", viewBox: `0 0 ${W} ${H}`, style: "max-width:" + W + "px" });
+  const ok = pts.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y)); if (!ok.length) { host.append(el("p", { class: "note" }, "no data")); return; }
+  const [x0, x1] = opts.xd || [Math.min(...ok.map(p => p.x)), Math.max(...ok.map(p => p.x))], [y0, y1] = opts.yd || [Math.min(0, ...ok.map(p => p.y)), Math.max(...ok.map(p => p.y)) * 1.05];
+  const sx = v => m.l + (v - x0) / (x1 - x0 || 1) * (W - m.l - m.r), sy = v => H - m.b - (v - y0) / (y1 - y0 || 1) * (H - m.t - m.b);
+  ticks(y0, y1).forEach(v => { svg.append(S("line", { class: "gl", x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v) })); const tx = S("text", { x: m.l - 4, y: sy(v) + 3, "text-anchor": "end" }); tx.textContent = +v.toFixed(2); svg.append(tx); });
+  ticks(x0, x1).forEach(v => { const tx = S("text", { x: sx(v), y: H - m.b + 13, "text-anchor": "middle" }); tx.textContent = +v.toFixed(2); svg.append(tx); });
+  (opts.yrefs || []).forEach(v => svg.append(S("line", { x1: m.l, x2: W - m.r, y1: sy(v), y2: sy(v), stroke: css("--ink"), "stroke-dasharray": "4 3" })));
+  if (opts.diag) svg.append(S("line", { x1: sx(x0), x2: sx(x1), y1: sy(x0), y2: sy(x1), stroke: css("--ink"), "stroke-dasharray": "4 3" }));
+  ok.forEach(p => { const c = S("circle", { cx: sx(p.x), cy: sy(p.y), r: p.r || 4.5, fill: p.col, stroke: css("--ink"), "stroke-width": .4, "fill-opacity": .85 });
+    c.addEventListener("mousemove", e => showTip(e, p.tip)); c.addEventListener("mouseleave", hideTip); svg.append(c); });
+  const xl = S("text", { x: (m.l + W - m.r) / 2, y: H - 4, "text-anchor": "middle", style: "fill:var(--ink2)" }); xl.textContent = opts.xl || ""; svg.append(xl);
+  const yl = S("text", { x: m.l + 2, y: m.t - 3, style: "fill:var(--ink2)" }); yl.textContent = opts.yl || ""; svg.append(yl);
+  host.append(svg);
+}
+function tLoy(m) {
+  const PC = V("loy_celltype"); if (!PC) { m.append(card("Loss of Y", "<span class='warn'>Not built.</span> Run loy/scripts/01_loy_model.py and 03_rna_and_assoc.py.")); return; }
+  const C = tbl(PC), all = C.find(r => r.celltype === "ALL"), CAL = tbl(V("loy_rna_cal")), SX = tbl(V("loy_sex")), RC = tbl(V("loy_recovery"));
+  const head = card("Loss of chromosome Y (LOY): details", "XY nuclei only (sex assigned per library from chrY presence, independent of the clinical sex: metadata column genotype; chrY is otherwise excluded from the CNA calls). Each nucleus's chrY fragments in peaks are compared with two depth-aware models: <b>Y present</b> = negative binomial around the chrY share of Y-present nuclei of the same library × cell type, and <b>Y absent</b> = the background chrY share of female nuclei (mis-mapped / X-transposed reads, ~6% of the male share). Posterior P(LOY) from the two likelihoods; calls only where the nucleus has enough depth (≥ 8 expected chrY fragments): LOY = posterior ≥ 0.9, XY ≤ 0.1. Prevalence uses every male nucleus through the mixture likelihood (no calling). RNA (multiome) was not used in the model and validates it below.");
+  const cal = CAL.find(r => r.term.startsWith("RNA-implied")), fl = CAL.find(r => r.term.startsWith("female"));
+  const nxy = SX.filter(r => r.sex_inferred === "male").length, nre = SX.filter(r => r.agrees !== "yes" && r.sex_inferred === "male").length;
+  const rc = RC.filter(r => r.injected_pct === 10).map(r => `${r.modality} ${fmt(r.estimated_pct, 1)}%`).join(", ");
+  head.append(el("div", { class: "kpis" }, ...[[fmt(all.loy_est_pct, 1) + "%", "estimated LOY, all male nuclei"], [fmt(all.loy_called_pct_of_testable, 1) + "%", `called LOY among ${all.n_testable.toLocaleString()} testable nuclei`],
+    [fmt(cal?.estimate, 2), "RNA-implied real fraction of the DNA LOY posterior"], [`${nxy} XY libraries`, `sex from chrY presence (metadata column genotype); ${nre} differ from or lack the clinical sex`],
+    [rc, "recovered when 10% LOY is simulated"]].map(([v, tx]) => el("div", { class: "kpi" }, el("b", {}, String(v)), el("span", {}, tx)))));
+  m.append(head);
+  const row = el("div", { class: "row" }); m.append(row);
+  const c1 = card("LOY by cell type", "Estimated % of male nuclei with LOY (mixture, all depths); bar tip = 95% CI from a library bootstrap and the called % among testable nuclei. Immune and endothelial nuclei have few testable nuclei (low ATAC depth), so their estimate rests on the mixture.");
+  hbars(c1, C.filter(r => r.celltype !== "ALL").sort((a, b) => b.loy_est_pct - a.loy_est_pct).map(r => ({ label: r.celltype, v: r.loy_est_pct, sig: false, col: css("--loss"),
+    tip: `<b>${r.celltype}</b><br>estimated LOY ${fmt(r.loy_est_pct, 1)}% [${fmt(r.lo, 1)}–${fmt(r.hi, 1)}]<br>called ${fmt(r.loy_called_pct_of_testable, 1)}% of ${r.n_testable.toLocaleString()} testable (${r.n_nuclei.toLocaleString()} male nuclei)` })), { lm: 100, W: 520, xl: "% of male nuclei with LOY" });
+  row.append(c1);
+  const L = tbl(V("loy_library")), AL = tbl(V("loy_assoc_lib")), AM = tbl(V("loy_assoc_model"));
+  const c2 = card("LOY vs age, by library", "One point per XY library (≥ 300 nuclei) with a recorded age (" + L.filter(r => r.n_nuclei >= 300 && r.age != null).length + " libraries; new KPMP libraries have binned age, plotted at the bin midpoint): estimated LOY % over all cell types. Colour = tissue category. " + AL.map(r => `${r.test}: ${fmt(r.stat, 2)}, p ${fp(r.p)}`).join("; ") + ".");
+  const col = { Control: css("--ink2"), CKD: css("--loss"), AKI: css("--gain") };
+  xyScatter(c2, L.filter(r => r.n_nuclei >= 300 && r.age != null).map(r => ({ x: r.age, y: r.loy_est_pct, col: col[r.tissue_category] || css("--muted"), tip: `<b>${r.lib}</b> (${r.modality})<br>age ${r.age}, ${r.tissue_category}<br>LOY ${fmt(r.loy_est_pct, 1)}% of ${r.n_nuclei.toLocaleString()} nuclei` })), { xl: "age (years)", yl: "estimated LOY %" });
+  c2.append(legendRow([[col.Control, "Control"], [col.CKD, "CKD"], [col.AKI, "AKI"]]));
+  table(c2, [{ k: "term", h: "term (WLS on logit LOY)" }, { k: "odds_ratio", h: "odds ratio", f: v => fmt(v, 2) }, { k: "ci_lo", h: "CI low", f: v => fmt(v, 2) }, { k: "ci_hi", h: "CI high", f: v => fmt(v, 2) }, { k: "p", h: "p", f: fp }], AM.filter(r => r.term !== "const" && r.term !== "AKI"));
+  row.append(c2);
+  const c3 = card("Cell type associations", "Per cell type, library × cell type LOY estimates (≥ 100 nuclei): Spearman with age; Mann–Whitney CKD / AKI vs Control (stat = difference in medians, % points). BH within each test across cell types.");
+  table(c3, [{ k: "celltype", h: "cell type" }, { k: "test", h: "test" }, { k: "n", h: "n" }, { k: "stat", h: "rho / Δ median", f: v => fmt(v, 2) }, { k: "p", h: "p", f: fp }, { k: "padj", h: "FDR", f: v => fp(v) + (v != null && v < .05 ? " *" : "") }], tbl(V("loy_assoc_ct")), { sort: "p" });
+  m.append(c3);
+  const row2 = el("div", { class: "row" }); m.append(row2);
+  const RD = tbl(V("loy_rna_depth")), c4 = card("RNA validation (multiome)", `RNA log2 observed / expected of 13 male-specific chrY genes (UTY, KDM5D, DDX3Y, USP9Y, ZFY, EIF1AY, RPS4Y1, …), by DNA call and expected RNA depth; females = no Y at all (the floor reachable at that depth). LOY nuclei lose chrY expression to near the female floor; XY nuclei stay near 0. Depth-adjusted, a nucleus fully assigned to LOY shifts ${fmt(CAL[0]?.estimate, 2)} vs the female floor ${fmt(fl?.estimate, 2)} → ~${fmt(100 * (cal?.estimate || 0), 0)}% of the DNA LOY posterior behaves like a complete Y loss in RNA. LOY nuclei express no XIST (not mislabelled female nuclei).`);
+  const bins = [...new Set(RD.map(r => r.ebin))];
+  const g = (b, c) => { const r = RD.find(x => x.ebin === b && x.call === c); return r ? { v: r.mean_lo, n: r.n } : null; };
+  dotpanel(c4, bins.map(b => b.replace("(", "").replace("]", "").replace(", 1000000000.0", "+").replace(", ", "–")), [
+    { name: "XY", col: css("--ink2"), get: b => g(bins.find(x => x.replace("(", "").replace("]", "").replace(", 1000000000.0", "+").replace(", ", "–") === b), "XY") },
+    { name: "LOY", col: css("--loss"), get: b => g(bins.find(x => x.replace("(", "").replace("]", "").replace(", 1000000000.0", "+").replace(", ", "–") === b), "LOY") },
+    { name: "female", col: "#c9a227", get: b => g(bins.find(x => x.replace("(", "").replace("]", "").replace(", 1000000000.0", "+").replace(", ", "–") === b), "female (no Y)") }],
+    { title: "expected chrY UMIs (rows) → RNA log2 O/E", range: [-6.5, 0.5], ref: 0, refLab: "no change", showLab: true, W: 470, lm: 70 });
+  c4.append(legendRow([[css("--ink2"), "XY call"], [css("--loss"), "LOY call"], ["#c9a227", "female nuclei (no Y)"]]));
+  row2.append(c4);
+  const PW = tbl(V("loy_power")), c5 = card("Depth and calibration", "Left table: by expected chrY fragments per nucleus, the estimated LOY %, called %, % with zero chrY fragments and the chance of zero if the Y were present; calls start at ≥ 8 expected fragments. Right: simulation — every male nucleus redrawn from the Y-present model, then a known fraction redrawn from the Y-absent model and re-estimated.");
+  table(c5, [{ k: "depth_bin", h: "expected chrY frags" }, { k: "n", h: "nuclei", f: v => v.toLocaleString() }, { k: "loy_est_pct", h: "estimated %", f: v => fmt(v, 1) }, { k: "called_loy_pct", h: "called %", f: v => fmt(v, 1) }, { k: "zero_frag_pct", h: "zero frags %", f: v => fmt(v, 1) }, { k: "p_zero_if_present_pct", h: "P(0 | Y present) %", f: v => fmt(v, 2) }], PW);
+  table(c5, [{ k: "modality", h: "modality" }, { k: "injected_pct", h: "injected %" }, { k: "estimated_pct", h: "estimated %", f: v => fmt(v, 2) }, { k: "called_pct_of_testable", h: "called % (testable)", f: v => fmt(v, 2) }, { k: "called_xy_false_loy_pct", h: "false LOY % of XY", f: v => fmt(v, 2) }], RC);
+  row2.append(c5);
+}
+function tNotes(m) {
+  m.append(card("Data set (kidney_atlas_202)", `<b>Libraries.</b> The 99-library atlas (70 multiome: 13 in-house + 57 KPMP; 29 snATAC) plus 103 KPMP 10x Multiome packages not in the atlas
+  (KPMP Atlas Repository open files, 2026-11-01; no overlapping packages), 202 in total. The new libraries were processed exactly as the atlas: SnapATAC2 2.6 import (hg38, 3,000–100,000 fragments,
+  TSSe ≥ 10, scrublet doublet removal) to 10 kb tiles; RNA in the atlas gene space (genes matched by Ensembl ID; atlas RNA filtering and doublet detection); projection into the trained atlas
+  MultiVI model and kNN (k = 15) label transfer against all atlas nuclei including its filtered class (leave-one-library-out accuracy 97.5%, PT_VCAM1 recall 89%; three atlas libraries
+  reprocessed end-to-end agree 98.3–99.5%). New libraries were then run through the identical CNA pipeline below (same 1 Mb bins, GC correction, wavelet SVD, z and NB tests, rules,
+  matched null). Atlas per-library results were reused unchanged.<br><br>
+  <b>Clinical categories.</b> KPMP enrollment: AKI → AKI, CKD → CKD, Healthy Reference and DM-R → Control (as for the atlas KPMP libraries). New libraries have binned age only (bin midpoint used).<br><br>
+  <b>RNA.</b> Atlas RNA counts are the raw Cell Ranger counts (verified identical to filtered_feature_bc_matrix.h5); new libraries use the same raw counts and gene list, so no rescaling is needed.
+  All DE is within library (library term + quality-matched controls); dataset differences cannot create a burden effect. Burden DE was also run in each dataset alone as a concordance check.<br><br>
+  <b>Aggregate-peak matrix (chromVAR, LOY).</b> New libraries counted on the atlas 655,101-region set (fixed 501 bp windows) with SnapATAC2 fragment-overlap counting, which reproduces the atlas
+  matrix per nucleus (ratio 0.999). Note: the atlas per-chromosome summaries (cellx_macs3-aggr_peak_chromosome.csv) mis-assign autosomal regions to chromosomes; they were used only for chrY
+  and the nucleus total (both correct), never for CNA calls.`));
+  m.append(card("Methods and caveats", `<b>Calls.</b> CHASM wavelet on snapATAC2 tile insertions summed to 1 Mb bins, per-cell leave-one-chromosome-out GC LOESS, chromosome-informed Haar wavelet, winsorized (15th/85th percentile) rank-10 SVD as the normal model (robust PCA absorbed ~half of recurrent whole-chromosome changes), CBS, CN = 2 × obs/exp; dev = CN − library median.
+  Whole-chromosome loss: dev ≤ −1, gain ≥ 0.75, both requiring the within-cell z test (|z| ≥ 3) and a two-sided negative-binomial chromosome test (padj < 0.01, robust untrimmed dispersion). Sub-chromosomal: loss ≥ 20 Mb with dev ≤ −1.25, gain ≥ 50 Mb with dev ≥ 1.0. Matched shuffled-bin null FDR ≤ 0.02 for these classes.<br><br>
+  <b>RNA validation.</b> Whole-chromosome losses carry about −1 log2 RNA (a single-copy loss), gains about +0.45; support scales with RNA depth.<br><br>
+  <b>Expression analyses.</b> CNA nuclei are lower-quality nuclei (fewer UMIs, more mito, less MALAT1), so all DE uses quality-matched controls; residual quality signal (ribosomal / OXPHOS) can remain, mostly in the 2+ burden group.
+  Burden DE masks each nucleus's own CNA genes (trans); chromosome × cell type DE does not mask (cis dosage visible), and its pathway analysis uses trans genes only.
+  Genes typical of tubule epithelium appearing in immune / stromal cells may reflect ambient RNA.<br><br>
+  <b>Rebuild.</b> kidney_atlas_202/scripts (stage1b.sh, lanes.sh), then explorer/build_data.py and build_html.py.`));
+}
+// theme
+$("#theme").addEventListener("click", () => { const r = document.documentElement; const dark = r.dataset.theme === "dark" || (!r.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches); r.dataset.theme = dark ? "light" : "dark"; try { localStorage.setItem("cnaTheme", r.dataset.theme); } catch (e) {} render(); });
+$("#chaos").addEventListener("change", e => { state.chaos = e.target.value; render(); });
+try { const t = localStorage.getItem("cnaTheme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+const h = location.hash.slice(1); if (h) h.split("&").forEach(kv => { const [k, v] = kv.split("="); if (k in state) state[k] = decodeURIComponent(v); });
+const MT = D.meta; if (MT) $("#metaline").textContent = `${MT.n_libraries} libraries, ${MT.n_nuclei.toLocaleString()} annotated nuclei (` + MT.by_dataset.map(([d, n, c]) => `${d === "atlas99" ? "99-library atlas" : "new KPMP"}: ${n} libraries, ${c.toLocaleString()} nuclei`).join("; ") + `; ` + Object.entries(MT.by_modality).map(([k, v]) => `${v} ${k === "atac" ? "snATAC" : k}`).join(", ") + ").";
+render();
+</script>
+</body>
+</html>
