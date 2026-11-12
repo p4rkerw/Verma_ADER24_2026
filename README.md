@@ -23,18 +23,19 @@ This folder holds the code used for the manuscript dated 2026-11-12. It was comp
 | `07_xenium_cellchat/` | **Fig. 4**: Proseg segmentation and annotation notebooks (Step0 → Step2), per-rat spatial CellChat with distance constraints, snRNA CellChat per rat (8 v 8 adenine study; 3 v 3 DCLK1-IN-1), Xenium vs snRNA agreement, and Fig. 4G. |
 | `08_mtDNA_dPCR_and_in_vitro/` | **Fig. 5**: mtDNA copy number from 3-colour dPCR (Nd1/Nd4/Rpp30), Nd4:Nd1 ratio, composition adjustment, Fig. 5B; western blot lane assignment and DCLK1/GAPDH densitometry (Fig. 5F). |
 | `09_long_read/` | **Fig. 6**: Iso-Seq (Kinnex) preprocessing for ADER24 and for the RAGE24 control colony (segment → lima → reID → refine, from the RAGE24 repo). One joint IsoQuant run covers both colonies (`isoquant_step2_runIsoquant.sh`, `--transcript_quantification with_ambiguous`, RAGE24 samples included as reference). Then gene-level DESeq2, Dclk1 isoform quantification, and genome-wide isoform switching (limma diffSplice; marker-category enrichment) with the figure script. |
-| `10_DCLK1-IN-1/` | **Fig. 8** and **Supp Fig 12**: bulk RNA-seq (fastp/STAR/Salmon → tximport → DESeq2 ~ run + treatment, fgsea, relabelling calibration); IPT2 marker score vs within-IPT2 change; FIB ligands; chromVAR motifs adjusted for FRiP; Fig. 8 composite. |
-| `11_explorers/` | **Supplemental Data 1**: rat and human somatic CNA explorer builders. The built explorers are in `explorers/` (see `explorers/README.md`). |
-| `12_supplement/` | Supplementary panels made for this manuscript, figure composition at standardized font size, and the supplement .docx builder. |
+| `10_GR_translocation_fig7/` | **Fig. 7**: QuPath scripts for DAPI nucleus detection, eGFP-DCLK1 signal measurement, and mCherry-GR compartment/translocation measurement (v8.3). The Quarto notebook `DCLK1_GR_publication_figures.qmd` does the per-cell nuclear GR %, the within-condition Wilcoxon tests and the comparisons against the eGFP backbone (Holm), the construct × treatment interaction models, and the Fig. 7C plots. R session info is included. |
+| `11_DCLK1-IN-1/` | **Fig. 8** and **Supp Fig 12**: bulk RNA-seq (fastp/STAR/Salmon → tximport → DESeq2 ~ run + treatment, fgsea, relabelling calibration); IPT2 marker score vs within-IPT2 change; FIB ligands; chromVAR motifs adjusted for FRiP; Fig. 8 composite. |
+| `12_explorers/` | **Supplemental Data 1**: explorer builders. The built explorers are in `explorers/` (see `explorers/README.md`); the human explorer includes the human DEFND-seq data under its Dataset menu. |
+| `13_supplement/` | Supplementary panels made for this manuscript, figure composition at standardized font size, and the supplement .docx builder. |
 
 ## External dependencies (not copied)
 
 - **CHASM** (CHromosomal Alterations in Somatic Mosaicism; PMID 42619971). The wavelet SVD scripts load the CHASM-main R package. The chromosome dispersion model is implemented in `step3_model_counts_mode_disp.R` (rat) and `chasm_chromdisp*.py` (human).
 - MSigDB 2024.1, JASPAR2020, Alliance of Genome Resources orthologs, CellChatDB.mouse.
 
-## Not found in the repositories or the project (please supply if they should be included)
+## Not included
 
-1. **GR nuclear translocation (Fig. 7):** QuPath quantification of nuclear mScarlet-GR, the Wilcoxon/Holm and interaction statistics, and the AlphaFold 3 / ChimeraX models. Collaborator analysis (Y. Shi); no code on disk.
+- AlphaFold 3 / ChimeraX structural models (Fig. 7A). These were generated interactively on AlphaFold Server, and no model files or scripts are in the project.
 
 Notes:
 - Imaging-only panels (MitoSOX, DCLK1 IF/IHC, H&E, westerns) have no analysis code apart from the western densitometry.

@@ -1,0 +1,1235 @@
+---
+title: "DCLK1-GR translocation figures"
+format:
+  html:
+    embed-resources: true
+execute:
+  echo: false
+  warning: false
+  message: false
+editor: source
+---
+
+```{r setup}
+#| include: false
+
+required_packages <- c(
+  "dplyr", "ggplot2", "purrr", "readr", "stringr", "tibble", "tidyr", "svglite"
+)
+
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages) > 0) {
+  stop(
+    "Missing R packages: ", paste(missing_packages, collapse = ", "),
+    "\nInstall them before running this Quarto document."
+  )
+}
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(ggplot2)
+  library(purrr)
+  library(readr)
+  library(stringr)
+  library(tibble)
+})
+
+options(dplyr.summarise.inform = FALSE)
+
+# Global figure controls.
+SPLIT_FIGURE_WIDTH_IN <- 8.2
+SPLIT_FIGURE_HEIGHT_IN <- 4.8
+DELTA_FIGURE_WIDTH_IN <- 8.2
+DELTA_FIGURE_HEIGHT_IN <- 3.8
+DEX_ONLY_FIGURE_WIDTH_IN <- 8.2
+DEX_ONLY_FIGURE_HEIGHT_IN <- 5.4
+DEX_ONLY_BRACKET_BASE_Y <- 116
+DEX_ONLY_BRACKET_STEP_Y <- 9
+SPLIT_HALF_WIDTH <- 0.39
+POINT_OFFSET <- 0.14
+POINT_JITTER_WIDTH <- 0.055
+BASE_TEXT_SIZE <- 12
+X_LABEL_SIZE <- 10.5
+X_LABEL_HJUST <- 0.5
+SUBTITLE_TEXT_SIZE <- 10
+N_LABEL_SIZE <- 3.0
+PERCENT_LABEL_SIZE <- 3.2
+SIGNIFICANCE_LABEL_SIZE <- 3.5
+DELTA_LABEL_SIZE <- 3.4
+PLOT_MARGIN_PT <- c(top = 4, right = 5, bottom = 5, left = 5)
+
+EXPORT_ROOT <- Sys.getenv(
+  "DCLK1_GR_EXPORT_ROOT",
+  unset = "path/to/qupath_exports"
+)
+
+OUTPUT_DIR <- Sys.getenv(
+  "DCLK1_GR_TRANSLOCATION_OUTPUT_DIR",
+  unset = file.path(
+    EXPORT_ROOT,
+    "Quantification",
+    "Combined_GR_Translocation_Figures_v8_3"
+  )
+)
+
+# Default to the empty-vector-aware Step 3 output. Only one measurement version
+# is read in a render, so measurement versions cannot be mixed.
+STEP3_VERSION <- Sys.getenv("DCLK1_GR_STEP3_VERSION", unset = "v8_3")
+
+VERSION_SETTINGS <- list(
+  v8 = list(
+    filename_token = "_step3_v8_GR_compartments_",
+    eligibility_column = "Step3 v8 analysis QC: eligible cell"
+  ),
+  v8_1 = list(
+    filename_token = "_step3_v8_1_GR_compartments_",
+    eligibility_column = "Step3 v8.1 analysis QC: eligible cell"
+  ),
+  v8_2 = list(
+    filename_token = "_step3_v8_2_GR_compartments_",
+    eligibility_column = "Step3 v8.2 analysis QC: eligible cell"
+  ),
+  v8_3 = list(
+    filename_token = "_step3_v8_3_GR_compartments_",
+    eligibility_column = "Step3 v8.3 analysis QC: eligible cell"
+  )
+)
+
+if (!STEP3_VERSION %in% names(VERSION_SETTINGS)) {
+  stop(
+    "Unsupported DCLK1_GR_STEP3_VERSION: ", STEP3_VERSION,
+    ". Choose v8, v8_1, v8_2, or v8_3."
+  )
+}
+
+VERSION_CONFIG <- VERSION_SETTINGS[[STEP3_VERSION]]
+FILENAME_TOKEN <- VERSION_CONFIG$filename_token
+ELIGIBILITY_COLUMN <- VERSION_CONFIG$eligibility_column
+ENDPOINT_COLUMN <-
+  "Step3 v7 GR translocation: edge-tolerant nuclear fraction"
+
+DEX_LEVELS <- c("-DEX", "+DEX")
+GR_ONLY <- "mCherry-GR only"
+BACKBONE <- "mCherry-GR + eGFP backbone"
+
+CONSTRUCT_LEVELS <- c(
+  GR_ONLY,
+  BACKBONE,
+  "mCherry-GR + eGFP-DCLK1-L",
+  "mCherry-GR + eGFP-DCLK1-DCX",
+  "mCherry-GR + eGFP-DCLK1-S433",
+  "mCherry-GR + DCLK1-DCXT270"
+)
+
+SHORT_LABELS <- c(
+  "mCherry-GR only" = "GR",
+  "mCherry-GR + eGFP backbone" = "GR +\neGFP backbone",
+  "mCherry-GR + eGFP-DCLK1-L" = "GR +\nDCLK1-L",
+  "mCherry-GR + eGFP-DCLK1-DCX" = "GR +\nDCLK1-DCX",
+  "mCherry-GR + eGFP-DCLK1-S433" = "GR +\nDCLK1-S433",
+  "mCherry-GR + DCLK1-DCXT270" = "GR +\nDCLK1-DCXT270"
+)
+
+CONSTRUCT_COLORS <- c(
+  "mCherry-GR only" = "#595959",
+  "mCherry-GR + eGFP backbone" = "#6A3D9A",
+  "mCherry-GR + eGFP-DCLK1-L" = "#0072B2",
+  "mCherry-GR + eGFP-DCLK1-DCX" = "#009E73",
+  "mCherry-GR + eGFP-DCLK1-S433" = "#E69F00",
+  "mCherry-GR + DCLK1-DCXT270" = "#CC79A7"
+)
+
+flag01 <- function(x) {
+  value <- suppressWarnings(as.numeric(x))
+  !is.na(value) & value != 0
+}
+
+significance_stars <- function(p_value) {
+  case_when(
+    is.na(p_value) ~ "NA",
+    p_value < 0.0001 ~ "****",
+    p_value < 0.001 ~ "***",
+    p_value < 0.01 ~ "**",
+    p_value < 0.05 ~ "*",
+    TRUE ~ "ns"
+  )
+}
+
+publication_theme <- theme_classic(
+  base_size = BASE_TEXT_SIZE,
+  base_family = "sans"
+) +
+  theme(
+    axis.text = element_text(color = "black"),
+    axis.title = element_text(color = "black"),
+    axis.line = element_line(linewidth = 0.5, color = "black"),
+    axis.ticks = element_line(linewidth = 0.45, color = "black"),
+    plot.margin = margin(
+      t = PLOT_MARGIN_PT[["top"]],
+      r = PLOT_MARGIN_PT[["right"]],
+      b = PLOT_MARGIN_PT[["bottom"]],
+      l = PLOT_MARGIN_PT[["left"]]
+    )
+  )
+
+dir.create(OUTPUT_DIR, recursive = TRUE, showWarnings = FALSE)
+
+# By default, discover every dated experiment folder that contains the selected
+# Step 3 version. Set DCLK1_GR_EXPERIMENT_IDS to a comma-separated list to freeze
+# a specific analysis set (for example, 06192026,07072026,08102026).
+experiment_ids_setting <- Sys.getenv("DCLK1_GR_EXPERIMENT_IDS", unset = "")
+if (nzchar(str_trim(experiment_ids_setting))) {
+  EXPERIMENT_IDS <- str_split(experiment_ids_setting, ",", simplify = TRUE) %>%
+    as.character() %>%
+    str_trim() %>%
+    discard(~ .x == "")
+} else {
+  EXPERIMENT_IDS <- list.dirs(
+    EXPORT_ROOT,
+    full.names = FALSE,
+    recursive = FALSE
+  ) %>%
+    keep(~ str_detect(.x, "^[0-9]{8}$")) %>%
+    keep(function(experiment_id) {
+      step3_dir <- file.path(EXPORT_ROOT, experiment_id, "Step 3")
+      if (!dir.exists(step3_dir)) return(FALSE)
+      files <- list.files(step3_dir, pattern = "\\.csv$", full.names = FALSE)
+      any(str_detect(files, fixed(FILENAME_TOKEN)))
+    }) %>%
+    sort()
+}
+
+if (length(EXPERIMENT_IDS) == 0) {
+  stop(
+    "No dated experiment folders containing ", STEP3_VERSION,
+    " Step 3 exports were found under ", EXPORT_ROOT, "."
+  )
+}
+
+step3_index <- map_dfr(EXPERIMENT_IDS, function(experiment_id) {
+  step3_dir <- file.path(EXPORT_ROOT, experiment_id, "Step 3")
+  if (!dir.exists(step3_dir)) {
+    stop("Missing Step 3 directory: ", step3_dir)
+  }
+
+  files <- list.files(step3_dir, pattern = "\\.csv$", full.names = TRUE)
+  files <- files[!str_starts(basename(files), "._")]
+  files <- files[str_detect(basename(files), fixed(FILENAME_TOKEN))]
+
+  if (length(files) == 0) {
+    stop(
+      "No ", STEP3_VERSION, " Step 3 exports were found in ", step3_dir,
+      ". Run the selected Step 3 script first or deliberately set ",
+      "DCLK1_GR_STEP3_VERSION to the frozen version being audited."
+    )
+  }
+
+  tibble(
+    path = files,
+    experiment_id = experiment_id,
+    source_file = basename(files)
+  ) %>%
+    mutate(
+      image_key = str_remove(source_file, "\\.tif_.*$"),
+      timestamp = str_match(
+        source_file,
+        "_([0-9]{8}_[0-9]{6})\\.csv$"
+      )[, 2],
+      timestamp = if_else(is.na(timestamp), "", timestamp)
+    )
+}) %>%
+  arrange(experiment_id, image_key, desc(timestamp), desc(source_file)) %>%
+  group_by(experiment_id, image_key) %>%
+  slice(1) %>%
+  ungroup()
+
+required_columns <- c(
+  "Construct_group_from_name",
+  "DEX_condition_from_name",
+  "Object_ID",
+  ENDPOINT_COLUMN,
+  ELIGIBILITY_COLUMN
+)
+
+cells <- map_dfr(seq_len(nrow(step3_index)), function(i) {
+  dat <- read_csv(step3_index$path[[i]], show_col_types = FALSE)
+  missing_columns <- setdiff(required_columns, names(dat))
+  if (length(missing_columns) > 0) {
+    stop(
+      "Missing required columns in ", step3_index$source_file[[i]], ": ",
+      paste(missing_columns, collapse = "; ")
+    )
+  }
+
+  dat %>%
+    mutate(
+      experiment_id = step3_index$experiment_id[[i]],
+      image_key = step3_index$image_key[[i]],
+      source_file = step3_index$source_file[[i]]
+    )
+})
+
+unknown_constructs <- setdiff(
+  unique(cells$Construct_group_from_name),
+  CONSTRUCT_LEVELS
+)
+if (length(unknown_constructs) > 0) {
+  stop(
+    "Unknown construct label(s): ",
+    paste(unknown_constructs, collapse = "; ")
+  )
+}
+
+unknown_dex <- setdiff(unique(cells$DEX_condition_from_name), DEX_LEVELS)
+if (length(unknown_dex) > 0) {
+  stop("Unknown DEX label(s): ", paste(unknown_dex, collapse = "; "))
+}
+
+cells <- cells %>%
+  mutate(
+    construct = factor(Construct_group_from_name, levels = CONSTRUCT_LEVELS),
+    dex = factor(DEX_condition_from_name, levels = DEX_LEVELS),
+    eligible = flag01(.data[[ELIGIBILITY_COLUMN]]),
+    gr_translocated_percent = 100 * suppressWarnings(
+      as.numeric(.data[[ENDPOINT_COLUMN]])
+    ),
+    finite_endpoint = is.finite(gr_translocated_percent) &
+      between(gr_translocated_percent, 0, 100)
+  )
+
+duplicate_ids <- cells %>%
+  count(experiment_id, image_key, Object_ID) %>%
+  filter(n > 1)
+if (nrow(duplicate_ids) > 0) {
+  stop("Duplicate Object_ID values were found within one or more images.")
+}
+
+plot_cells <- cells %>%
+  filter(eligible, finite_endpoint) %>%
+  mutate(
+    construct_name = as.character(construct),
+    dex_name = as.character(dex),
+    plot_x = match(construct_name, CONSTRUCT_LEVELS),
+    point_x = plot_x + if_else(dex_name == "-DEX", -POINT_OFFSET, POINT_OFFSET)
+  )
+
+observed_conditions <- plot_cells %>%
+  distinct(construct_name, dex_name)
+required_conditions <- tidyr::expand_grid(
+  construct_name = CONSTRUCT_LEVELS,
+  dex_name = DEX_LEVELS
+)
+missing_conditions <- anti_join(
+  required_conditions,
+  observed_conditions,
+  by = c("construct_name", "dex_name")
+)
+if (nrow(missing_conditions) > 0) {
+  stop(
+    "Missing eligible condition(s) in the selected v8.3 data: ",
+    paste(
+      paste(missing_conditions$construct_name, missing_conditions$dex_name),
+      collapse = "; "
+    ),
+    ". Run Step 3 v8.3 for every condition before rendering this combined figure."
+  )
+}
+
+# Image/well summaries are exported for provenance but are not displayed as
+# independent points in the requested cell-level figures.
+image_data <- plot_cells %>%
+  group_by(experiment_id, image_key, construct, dex) %>%
+  summarise(
+    n_cells_examined = n(),
+    image_median_gr_translocated_percent = median(gr_translocated_percent),
+    .groups = "drop"
+  )
+
+well_data <- image_data %>%
+  group_by(experiment_id, construct, dex) %>%
+  summarise(
+    well_id = paste(first(experiment_id), first(construct), first(dex), sep = "::"),
+    n_cells_examined = sum(n_cells_examined),
+    n_image_fields = n(),
+    well_mean_gr_translocated_percent = mean(
+      image_median_gr_translocated_percent
+    ),
+    .groups = "drop"
+  )
+
+condition_summary <- well_data %>%
+  group_by(construct, dex) %>%
+  summarise(
+    n_independent_wells = n(),
+    n_image_fields = sum(n_image_fields),
+    n_cells_examined = sum(n_cells_examined),
+    mean_gr_translocated_percent = mean(well_mean_gr_translocated_percent),
+    .groups = "drop"
+  )
+
+# Cell summaries used in the displayed figures.
+cell_condition_summary <- plot_cells %>%
+  group_by(construct_name, dex_name) %>%
+  summarise(
+    n_cells_examined = n(),
+    mean_gr_translocated_percent = mean(gr_translocated_percent),
+    sd_gr_translocated_percent = sd(gr_translocated_percent),
+    se_gr_translocated_percent =
+      sd_gr_translocated_percent / sqrt(n_cells_examined),
+    .groups = "drop"
+  ) %>%
+  mutate(
+    plot_x = match(construct_name, CONSTRUCT_LEVELS),
+    label_x = plot_x + if_else(dex_name == "-DEX", -0.20, 0.20),
+    percentage_label = sprintf("%.1f%%", mean_gr_translocated_percent),
+    n_label = paste0("n=", n_cells_examined)
+  )
+
+# Six within-construct -DEX versus +DEX Wilcoxon tests. The plotted stars use
+# Holm adjustment across these six tests; exact values are exported below.
+within_construct_dex_tests <- plot_cells %>%
+  group_by(construct_name) %>%
+  group_modify(function(.x, .y) {
+    minus_dex <- .x$gr_translocated_percent[.x$dex_name == "-DEX"]
+    plus_dex <- .x$gr_translocated_percent[.x$dex_name == "+DEX"]
+
+    tibble(
+      comparison = "-DEX versus +DEX",
+      n_minus_dex = length(minus_dex),
+      n_plus_dex = length(plus_dex),
+      p_value_raw = if (
+        length(minus_dex) >= 2 && length(plus_dex) >= 2
+      ) {
+        suppressWarnings(
+          wilcox.test(
+            minus_dex, plus_dex,
+            paired = FALSE, exact = FALSE
+          )$p.value
+        )
+      } else {
+        NA_real_
+      }
+    )
+  }) %>%
+  ungroup() %>%
+  mutate(
+    p_value_holm = p.adjust(p_value_raw, method = "holm"),
+    significance = significance_stars(p_value_holm),
+    plot_x = match(construct_name, CONSTRUCT_LEVELS),
+    bracket_y = 115,
+    label_y = 117.2
+  )
+
+within_construct_brackets <- bind_rows(
+  within_construct_dex_tests %>%
+    transmute(
+      x = plot_x - 0.29, xend = plot_x + 0.29,
+      y = bracket_y, yend = bracket_y
+    ),
+  within_construct_dex_tests %>%
+    transmute(
+      x = plot_x - 0.29, xend = plot_x - 0.29,
+      y = bracket_y, yend = bracket_y - 1.3
+    ),
+  within_construct_dex_tests %>%
+    transmute(
+      x = plot_x + 0.29, xend = plot_x + 0.29,
+      y = bracket_y, yend = bracket_y - 1.3
+    )
+)
+
+# Calculate the two halves of each violin directly so no additional half-
+# violin package is required. Each construct occupies one x-axis position.
+split_violin_density <- plot_cells %>%
+  group_by(construct_name, dex_name) %>%
+  group_modify(function(.x, .y) {
+    values <- .x$gr_translocated_percent
+    if (length(unique(values)) < 2) {
+      return(tibble(plot_x = numeric(), plot_y = numeric()))
+    }
+
+    density_values <- density(
+      values,
+      from = min(values),
+      to = max(values),
+      n = 512,
+      adjust = 0.9,
+      na.rm = TRUE
+    )
+    scaled_width <-
+      SPLIT_HALF_WIDTH * density_values$y / max(density_values$y)
+    center_x <- match(.y$construct_name[[1]], CONSTRUCT_LEVELS)
+
+    if (.y$dex_name[[1]] == "-DEX") {
+      tibble(
+        plot_x = c(
+          center_x - scaled_width,
+          rep(center_x, length(scaled_width))
+        ),
+        plot_y = c(density_values$x, rev(density_values$x))
+      )
+    } else {
+      tibble(
+        plot_x = c(
+          rep(center_x, length(scaled_width)),
+          center_x + rev(scaled_width)
+        ),
+        plot_y = c(density_values$x, rev(density_values$x))
+      )
+    }
+  }) %>%
+  ungroup()
+
+# Exploratory cell-level difference-in-differences tests. GR alone is the
+# common reference for the backbone and every DCLK1 construct. Holm adjustment
+# is applied across all five non-GR-versus-GR comparisons. These tests drive
+# the significance labels on the DEX-response delta plot.
+cell_level_interaction_tests <- map_dfr(
+  setdiff(CONSTRUCT_LEVELS, GR_ONLY),
+  function(target_construct) {
+    reference_construct <- GR_ONLY
+    model_data <- plot_cells %>%
+      filter(construct_name %in% c(reference_construct, target_construct)) %>%
+      transmute(
+        gr_translocated_percent,
+        target_construct_indicator = as.integer(
+          construct_name == target_construct
+        ),
+        dex_indicator = as.integer(dex_name == "+DEX")
+      )
+
+    fit <- lm(
+      gr_translocated_percent ~
+        target_construct_indicator * dex_indicator,
+      data = model_data
+    )
+    coefficient_table <- summary(fit)$coefficients
+    coefficient_name <-
+      "target_construct_indicator:dex_indicator"
+
+    tibble(
+      target_construct = target_construct,
+      reference_construct = reference_construct,
+      comparison = paste0(
+        "DEX-response interaction: ", target_construct,
+        " versus ", reference_construct
+      ),
+      estimate_percentage_points = coefficient_table[
+        coefficient_name, "Estimate"
+      ],
+      standard_error = coefficient_table[
+        coefficient_name, "Std. Error"
+      ],
+      p_value_raw = coefficient_table[
+        coefficient_name, "Pr(>|t|)"
+      ],
+      n_cells = nrow(model_data),
+      adjustment_family = "All non-GR conditions versus GR"
+    )
+  }
+) %>%
+  group_by(adjustment_family) %>%
+  mutate(
+    p_value_holm = p.adjust(p_value_raw, method = "holm"),
+    significance = significance_stars(p_value_holm)
+  ) %>%
+  ungroup()
+
+# Secondary sensitivity table comparing the four DCLK1 constructs with the
+# eGFP-backbone cotransfection control. It addresses the DCLK1-specific effect
+# beyond cotransfection but does not drive the plotted significance labels.
+cell_level_interaction_tests_vs_backbone_sensitivity <- map_dfr(
+  setdiff(CONSTRUCT_LEVELS, c(GR_ONLY, BACKBONE)),
+  function(target_construct) {
+    model_data <- plot_cells %>%
+      filter(construct_name %in% c(BACKBONE, target_construct)) %>%
+      transmute(
+        gr_translocated_percent,
+        target_construct_indicator = as.integer(
+          construct_name == target_construct
+        ),
+        dex_indicator = as.integer(dex_name == "+DEX")
+      )
+    fit <- lm(
+      gr_translocated_percent ~
+        target_construct_indicator * dex_indicator,
+      data = model_data
+    )
+    coefficient_table <- summary(fit)$coefficients
+    coefficient_name <-
+      "target_construct_indicator:dex_indicator"
+
+    tibble(
+      target_construct = target_construct,
+      reference_construct = BACKBONE,
+      comparison = paste0(
+        "Sensitivity DEX-response interaction: ", target_construct,
+        " versus ", BACKBONE
+      ),
+      estimate_percentage_points = coefficient_table[
+        coefficient_name, "Estimate"
+      ],
+      standard_error = coefficient_table[
+        coefficient_name, "Std. Error"
+      ],
+      p_value_raw = coefficient_table[
+        coefficient_name, "Pr(>|t|)"
+      ],
+      n_cells = nrow(model_data)
+    )
+  }
+) %>%
+  mutate(
+    p_value_holm = p.adjust(p_value_raw, method = "holm"),
+    significance = significance_stars(p_value_holm)
+  )
+
+# Direct -DEX and +DEX comparisons use GR alone as the common reference for
+# every non-GR condition. Exact p values are exported and are not printed on
+# the plots.
+cell_level_condition_reference_tests <- map_dfr(
+  DEX_LEVELS,
+  function(target_dex) {
+    map_dfr(
+      setdiff(CONSTRUCT_LEVELS, GR_ONLY),
+      function(target_construct) {
+        reference_construct <- GR_ONLY
+        target_values <- plot_cells %>%
+          filter(
+            construct_name == target_construct,
+            dex_name == target_dex
+          ) %>%
+          pull(gr_translocated_percent)
+        reference_values <- plot_cells %>%
+          filter(
+            construct_name == reference_construct,
+            dex_name == target_dex
+          ) %>%
+          pull(gr_translocated_percent)
+
+        tibble(
+          dex_name = target_dex,
+          target_construct = target_construct,
+          reference_construct = reference_construct,
+          comparison = paste0(target_construct, " versus ", reference_construct),
+          estimate_mean_difference_percentage_points =
+            mean(target_values) - mean(reference_values),
+          n_target = length(target_values),
+          n_reference = length(reference_values),
+          p_value_raw = suppressWarnings(
+            wilcox.test(
+              target_values,
+              reference_values,
+              paired = FALSE,
+              exact = FALSE
+            )$p.value
+          ),
+          adjustment_family = paste0(
+            target_dex,
+            ": all non-GR conditions versus GR"
+          )
+        )
+      }
+    )
+  }
+) %>%
+  group_by(adjustment_family) %>%
+  mutate(
+    p_value_holm = p.adjust(p_value_raw, method = "holm"),
+    significance = significance_stars(p_value_holm)
+  ) %>%
+  ungroup()
+
+save_publication_plot <- function(plot_object, file_stem, width, height,
+                                  use_cairo_pdf = FALSE) {
+  ggsave(
+    file.path(OUTPUT_DIR, paste0(file_stem, ".png")),
+    plot_object,
+    width = width, height = height, units = "in", dpi = 600,
+    bg = "white"
+  )
+  # Base PDF gives each text run its own coordinates and font size, which
+  # supports rendered geometry auditing. Cairo remains available if needed.
+  if (use_cairo_pdf) {
+    grDevices::cairo_pdf(
+      file.path(OUTPUT_DIR, paste0(file_stem, ".pdf")),
+      width = width, height = height, bg = "white"
+    )
+  } else {
+    grDevices::pdf(
+      file.path(OUTPUT_DIR, paste0(file_stem, ".pdf")),
+      width = width, height = height, bg = "white", useDingbats = FALSE
+    )
+  }
+  print(plot_object)
+  grDevices::dev.off()
+
+  # Keep SVG text editable for figure assembly in Inkscape.
+  svglite::svglite(
+    file.path(OUTPUT_DIR, paste0(file_stem, ".svg")),
+    width = width, height = height,
+    pointsize = 10, bg = "white"
+  )
+  print(plot_object)
+  grDevices::dev.off()
+}
+```
+
+## Combined split-violin plot
+
+```{r combined-split-violin}
+#| fig-width: 8.2
+#| fig-height: 4.8
+
+mean_segments <- cell_condition_summary %>%
+  mutate(
+    x = plot_x + if_else(dex_name == "-DEX", -0.34, 0.04),
+    xend = plot_x + if_else(dex_name == "-DEX", -0.04, 0.34),
+    y = mean_gr_translocated_percent,
+    yend = mean_gr_translocated_percent
+  )
+
+split_violin_plot <- ggplot() +
+  geom_polygon(
+    data = split_violin_density,
+    aes(
+      x = plot_x,
+      y = plot_y,
+      group = interaction(construct_name, dex_name),
+      fill = construct_name,
+      alpha = dex_name
+    ),
+    color = "black",
+    linewidth = 0.42
+  ) +
+  geom_point(
+    data = plot_cells,
+    aes(
+      x = point_x,
+      y = gr_translocated_percent,
+      color = construct_name
+    ),
+    position = position_jitter(
+      width = POINT_JITTER_WIDTH,
+      height = 0,
+      seed = 20260817
+    ),
+    shape = 16,
+    size = 0.42,
+    alpha = 0.23,
+    stroke = 0,
+    show.legend = FALSE
+  ) +
+  geom_segment(
+    data = mean_segments,
+    aes(x = x, xend = xend, y = y, yend = yend),
+    inherit.aes = FALSE,
+    color = "black",
+    linewidth = 0.9
+  ) +
+  geom_text(
+    data = cell_condition_summary,
+    aes(x = label_x, y = 104.0, label = n_label),
+    inherit.aes = FALSE,
+    size = N_LABEL_SIZE
+  ) +
+  geom_text(
+    data = cell_condition_summary,
+    aes(x = label_x, y = 108.0, label = percentage_label),
+    inherit.aes = FALSE,
+    size = PERCENT_LABEL_SIZE,
+    fontface = "bold"
+  ) +
+  geom_segment(
+    data = within_construct_brackets,
+    aes(x = x, xend = xend, y = y, yend = yend),
+    inherit.aes = FALSE,
+    color = "black",
+    linewidth = 0.42
+  ) +
+  geom_text(
+    data = within_construct_dex_tests,
+    aes(x = plot_x, y = label_y + 3.3, label = significance),
+    inherit.aes = FALSE,
+    size = SIGNIFICANCE_LABEL_SIZE
+  ) +
+  scale_fill_manual(values = CONSTRUCT_COLORS, guide = "none") +
+  scale_color_manual(values = CONSTRUCT_COLORS, guide = "none") +
+  scale_alpha_manual(
+    values = c("-DEX" = 0.38, "+DEX" = 0.78),
+    guide = "none"
+  ) +
+  scale_x_continuous(
+    breaks = seq_along(CONSTRUCT_LEVELS),
+    labels = unname(SHORT_LABELS[CONSTRUCT_LEVELS]),
+    limits = c(0.5, length(CONSTRUCT_LEVELS) + 0.5),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  scale_y_continuous(
+    limits = c(0, 125.5),
+    breaks = seq(0, 100, by = 20),
+    labels = function(x) paste0(x, "%"),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    subtitle = "-DEX: left      +DEX: right",
+    x = NULL,
+    y = "Nuclear GR (% of total local GR)"
+  ) +
+  publication_theme +
+  theme(
+    axis.text.x = element_text(
+      size = X_LABEL_SIZE,
+      face = "bold",
+      hjust = X_LABEL_HJUST,
+      lineheight = 0.92,
+      margin = margin(t = 4)
+    ),
+    legend.position = "none",
+    plot.subtitle = element_text(
+      size = SUBTITLE_TEXT_SIZE,
+      hjust = 0.5,
+      margin = margin(b = 4)
+    )
+  )
+
+print(split_violin_plot)
+
+save_publication_plot(
+  split_violin_plot,
+  "Figure_combined_six_split_violins",
+  SPLIT_FIGURE_WIDTH_IN,
+  SPLIT_FIGURE_HEIGHT_IN
+)
+```
+
+## DEX-response delta bar plot
+
+```{r delta-bar-plot}
+#| fig-width: 8.2
+#| fig-height: 3.8
+
+minus_dex_summary <- cell_condition_summary %>%
+  filter(dex_name == "-DEX") %>%
+  select(
+    construct_name,
+    mean_minus = mean_gr_translocated_percent,
+    se_minus = se_gr_translocated_percent,
+    n_minus = n_cells_examined
+  )
+
+plus_dex_summary <- cell_condition_summary %>%
+  filter(dex_name == "+DEX") %>%
+  select(
+    construct_name,
+    mean_plus = mean_gr_translocated_percent,
+    se_plus = se_gr_translocated_percent,
+    n_plus = n_cells_examined
+  )
+
+# Delta and its 95% CI use cells as independent observations, matching the
+# current requested exploratory presentation.
+delta_summary <- minus_dex_summary %>%
+  inner_join(plus_dex_summary, by = "construct_name") %>%
+  mutate(
+    plot_x = match(construct_name, CONSTRUCT_LEVELS),
+    delta_percent = mean_plus - mean_minus,
+    delta_se = sqrt(se_minus^2 + se_plus^2),
+    ci_low = delta_percent - 1.96 * delta_se,
+    ci_high = delta_percent + 1.96 * delta_se,
+    delta_label = sprintf("Delta~\"%.1f%%\"", delta_percent)
+  ) %>%
+  left_join(
+    cell_level_interaction_tests %>%
+      transmute(
+        construct_name = target_construct,
+        interaction_estimate_percentage_points = estimate_percentage_points,
+        interaction_p_value_raw = p_value_raw,
+        interaction_p_value_holm = p_value_holm,
+        interaction_significance = significance
+      ),
+    by = "construct_name"
+  ) %>%
+  mutate(
+    interaction_significance = if_else(
+      construct_name == GR_ONLY,
+      "",
+      interaction_significance
+    ),
+    delta_label_y = ci_high + 2.0,
+    significance_y = ci_high + 7.0
+  )
+
+delta_y_max <- max(delta_summary$significance_y, na.rm = TRUE) + 4
+
+delta_bar_plot <- ggplot(
+  delta_summary,
+  aes(x = plot_x, y = delta_percent, fill = construct_name)
+) +
+  geom_hline(yintercept = 0, linewidth = 0.45, color = "black") +
+  geom_col(
+    width = 0.62,
+    color = "black",
+    linewidth = 0.45,
+    alpha = 0.82
+  ) +
+  geom_errorbar(
+    aes(ymin = ci_low, ymax = ci_high),
+    width = 0.16,
+    linewidth = 0.55
+  ) +
+  geom_text(
+    aes(y = delta_label_y, label = delta_label),
+    size = DELTA_LABEL_SIZE,
+    fontface = "bold",
+    parse = TRUE
+  ) +
+  geom_text(
+    aes(y = significance_y, label = interaction_significance),
+    size = SIGNIFICANCE_LABEL_SIZE
+  ) +
+  scale_fill_manual(values = CONSTRUCT_COLORS, guide = "none") +
+  scale_x_continuous(
+    breaks = seq_along(CONSTRUCT_LEVELS),
+    labels = unname(SHORT_LABELS[CONSTRUCT_LEVELS]),
+    limits = c(0.5, length(CONSTRUCT_LEVELS) + 0.5),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  scale_y_continuous(
+    limits = c(min(0, min(delta_summary$ci_low) - 2), delta_y_max),
+    labels = function(x) paste0(x, "%"),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    x = NULL,
+    y = "DEX-induced change in nuclear GR (%)"
+  ) +
+  publication_theme +
+  theme(
+    axis.text.x = element_text(
+      size = X_LABEL_SIZE,
+      face = "bold",
+      hjust = X_LABEL_HJUST,
+      lineheight = 0.92,
+      margin = margin(t = 4)
+    ),
+    legend.position = "none"
+  )
+
+print(delta_bar_plot)
+
+save_publication_plot(
+  delta_bar_plot,
+  "Figure_six_condition_DEX_delta_bars",
+  DELTA_FIGURE_WIDTH_IN,
+  DELTA_FIGURE_HEIGHT_IN
+)
+```
+
+## Direct +DEX comparisons against the eGFP-backbone control
+
+This additional panel compares **GR + eGFP backbone +DEX** with each
+**GR + DCLK1 construct +DEX**. It tests the stimulated nuclear GR distributions,
+not the difference in DEX-induced changes. The existing split-violin and delta
+plots above retain their original comparison definitions.
+
+```{r backbone-plus-dex-statistics}
+#| include: false
+
+DEX_ONLY_LEVELS <- setdiff(CONSTRUCT_LEVELS, GR_ONLY)
+DEX_ONLY_TARGETS <- setdiff(DEX_ONLY_LEVELS, BACKBONE)
+plus_dex_cells <- plot_cells %>%
+  filter(dex_name == "+DEX", construct_name %in% DEX_ONLY_LEVELS) %>%
+  mutate(dex_only_x = match(construct_name, DEX_ONLY_LEVELS))
+
+backbone_plus_dex_values <- plus_dex_cells %>%
+  filter(construct_name == BACKBONE) %>%
+  pull(gr_translocated_percent)
+backbone_experiment_ids <- plus_dex_cells %>%
+  filter(construct_name == BACKBONE) %>%
+  pull(experiment_id) %>%
+  unique()
+
+# Four two-sided, unpaired Wilcoxon rank-sum tests, with their own Holm family.
+# No -DEX cells, GR-only cells, or delta values enter these comparisons.
+# Mean differences are descriptive; the Wilcoxon test compares distributions.
+backbone_plus_dex_tests <- map_dfr(DEX_ONLY_TARGETS, function(target_construct) {
+  target_cells <- plus_dex_cells %>%
+    filter(construct_name == target_construct)
+  target_values <- target_cells$gr_translocated_percent
+  target_experiment_ids <- unique(target_cells$experiment_id)
+  shared_ids <- intersect(backbone_experiment_ids, target_experiment_ids)
+
+  if (length(target_values) < 2 || length(backbone_plus_dex_values) < 2) {
+    stop("At least two eligible +DEX cells are required in each comparison.")
+  }
+
+  tibble(
+    target_construct = target_construct,
+    reference_construct = BACKBONE,
+    dex_name = "+DEX",
+    comparison = paste0(target_construct, " +DEX versus ", BACKBONE, " +DEX"),
+    n_target_cells = length(target_values),
+    n_reference_cells = length(backbone_plus_dex_values),
+    target_mean_percent = mean(target_values),
+    reference_mean_percent = mean(backbone_plus_dex_values),
+    estimate_mean_difference_percentage_points =
+      mean(target_values) - mean(backbone_plus_dex_values),
+    p_value_raw = suppressWarnings(wilcox.test(
+      target_values, backbone_plus_dex_values,
+      alternative = "two.sided", paired = FALSE, exact = FALSE
+    )$p.value),
+    test = "Two-sided unpaired Wilcoxon rank-sum",
+    adjustment_family = "Four +DEX DCLK1 constructs versus +DEX eGFP backbone",
+    reference_experiments = paste(sort(backbone_experiment_ids), collapse = "; "),
+    target_experiments = paste(sort(target_experiment_ids), collapse = "; "),
+    n_shared_experiments = length(shared_ids),
+    shared_experiments = paste(sort(shared_ids), collapse = "; "),
+    inference_scope = "Exploratory pooled-cell analysis; not biological-replicate inference"
+  )
+}) %>%
+  mutate(
+    p_value_holm = p.adjust(p_value_raw, method = "holm"),
+    significance = significance_stars(p_value_holm),
+    reference_x = match(BACKBONE, DEX_ONLY_LEVELS),
+    target_x = match(target_construct, DEX_ONLY_LEVELS),
+    bracket_y = DEX_ONLY_BRACKET_BASE_Y +
+      (match(target_construct, DEX_ONLY_TARGETS) - 1) * DEX_ONLY_BRACKET_STEP_Y,
+    label_x = (reference_x + target_x) / 2,
+    label_y = bracket_y + 5.5
+  )
+
+stopifnot(
+  nrow(backbone_plus_dex_tests) == 4L,
+  all(backbone_plus_dex_tests$reference_construct == BACKBONE),
+  all(backbone_plus_dex_tests$dex_name == "+DEX"),
+  identical(backbone_plus_dex_tests$target_construct, DEX_ONLY_TARGETS)
+)
+
+backbone_plus_dex_brackets <- bind_rows(
+  backbone_plus_dex_tests %>%
+    transmute(x = reference_x, xend = target_x, y = bracket_y, yend = bracket_y),
+  backbone_plus_dex_tests %>%
+    transmute(x = reference_x, xend = reference_x, y = bracket_y, yend = bracket_y - 1.4),
+  backbone_plus_dex_tests %>%
+    transmute(x = target_x, xend = target_x, y = bracket_y, yend = bracket_y - 1.4)
+)
+
+plus_dex_summary <- cell_condition_summary %>%
+  filter(dex_name == "+DEX", construct_name %in% DEX_ONLY_LEVELS) %>%
+  mutate(dex_only_x = match(construct_name, DEX_ONLY_LEVELS))
+
+backbone_plus_dex_y_max <- max(backbone_plus_dex_tests$label_y) + 5
+```
+
+```{r backbone-plus-dex-plot-base}
+#| include: false
+
+backbone_plus_dex_plot <- ggplot(
+  plus_dex_cells,
+  aes(x = dex_only_x, y = gr_translocated_percent)
+)
+```
+
+```{r backbone-plus-dex-violin-layer}
+#| include: false
+
+backbone_plus_dex_plot <- backbone_plus_dex_plot +
+  geom_violin(
+    aes(group = construct_name, fill = construct_name),
+    width = 0.76, adjust = 0.9, trim = TRUE, scale = "width",
+    color = "black", linewidth = 0.42, alpha = 0.78
+  )
+```
+
+```{r backbone-plus-dex-point-layer}
+#| include: false
+
+backbone_plus_dex_plot <- backbone_plus_dex_plot +
+  geom_point(
+    aes(color = construct_name),
+    position = position_jitter(width = 0.12, height = 0, seed = 20261006),
+    shape = 16, size = 0.42, alpha = 0.23, stroke = 0,
+    show.legend = FALSE
+  )
+```
+
+```{r backbone-plus-dex-mean-layer}
+#| include: false
+
+backbone_plus_dex_plot <- backbone_plus_dex_plot +
+  geom_segment(
+    data = plus_dex_summary,
+    aes(x = dex_only_x - 0.17, xend = dex_only_x + 0.17,
+        y = mean_gr_translocated_percent, yend = mean_gr_translocated_percent),
+    inherit.aes = FALSE, color = "black", linewidth = 0.9
+  )
+```
+
+```{r backbone-plus-dex-summary-text-layer}
+#| include: false
+
+backbone_plus_dex_plot <- backbone_plus_dex_plot +
+  geom_text(
+    data = plus_dex_summary,
+    aes(x = dex_only_x, y = 104, label = n_label),
+    inherit.aes = FALSE, size = N_LABEL_SIZE
+  ) +
+  geom_text(
+    data = plus_dex_summary,
+    aes(x = dex_only_x, y = 109, label = percentage_label),
+    inherit.aes = FALSE, size = PERCENT_LABEL_SIZE, fontface = "bold"
+  )
+```
+
+```{r backbone-plus-dex-significance-layer}
+#| include: false
+
+backbone_plus_dex_plot <- backbone_plus_dex_plot +
+  geom_segment(
+    data = backbone_plus_dex_brackets,
+    aes(x = x, xend = xend, y = y, yend = yend),
+    inherit.aes = FALSE, color = "black", linewidth = 0.42
+  ) +
+  geom_text(
+    data = backbone_plus_dex_tests,
+    aes(x = label_x, y = label_y, label = significance),
+    inherit.aes = FALSE, size = SIGNIFICANCE_LABEL_SIZE
+  )
+```
+
+```{r backbone-plus-dex-theme-layer}
+#| include: false
+
+backbone_plus_dex_plot <- backbone_plus_dex_plot +
+  scale_fill_manual(values = CONSTRUCT_COLORS, guide = "none") +
+  scale_color_manual(values = CONSTRUCT_COLORS, guide = "none") +
+  scale_x_continuous(
+    breaks = seq_along(DEX_ONLY_LEVELS),
+    labels = unname(SHORT_LABELS[DEX_ONLY_LEVELS]),
+    limits = c(0.5, length(DEX_ONLY_LEVELS) + 0.5),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  scale_y_continuous(
+    limits = c(0, backbone_plus_dex_y_max),
+    breaks = seq(0, 100, by = 20),
+    labels = function(x) paste0(x, "%"),
+    expand = expansion(mult = c(0, 0))
+  ) +
+  labs(
+    subtitle = "+DEX only; reference: GR + eGFP backbone",
+    x = NULL, y = "Nuclear GR (% of total local GR)"
+  ) +
+  publication_theme +
+  theme(
+    axis.text.x = element_text(
+      size = X_LABEL_SIZE, face = "bold", hjust = X_LABEL_HJUST,
+      lineheight = 0.92, margin = margin(t = 4)
+    ),
+    legend.position = "none",
+    plot.subtitle = element_text(
+      size = SUBTITLE_TEXT_SIZE, hjust = 0.5, margin = margin(b = 4)
+    )
+  )
+```
+
+```{r backbone-plus-dex-export}
+#| fig-width: 8.2
+#| fig-height: 5.4
+
+print(backbone_plus_dex_plot)
+save_publication_plot(
+  backbone_plus_dex_plot, "Figure_plus_DEX_DCLK1_vs_eGFP_backbone",
+  DEX_ONLY_FIGURE_WIDTH_IN, DEX_ONLY_FIGURE_HEIGHT_IN
+)
+```
+
+```{r backbone-plus-dex-results}
+knitr::kable(
+  backbone_plus_dex_tests %>%
+    transmute(
+      Construct = unname(SHORT_LABELS[target_construct]) %>% str_replace_all("\n", " "),
+      `Mean nuclear GR (%)` = round(target_mean_percent, 1),
+      `Difference from backbone (percentage points)` =
+        round(estimate_mean_difference_percentage_points, 1),
+      `Holm-adjusted p` = format.pval(p_value_holm, digits = 3, eps = 1e-16),
+      Significance = significance
+    ),
+  align = c("l", "r", "r", "r", "c")
+)
+```
+
+**Interpretation and caption.** All five groups received DEX. Violin plots show
+the distribution of eligible-cell nuclear GR fractions; dots represent cells
+and horizontal lines represent arithmetic means. Labels report cell counts
+and mean nuclear GR percentages. Brackets compare each DCLK1 construct with
+the eGFP-backbone co-transfection control using two-sided unpaired Wilcoxon
+rank-sum tests, with Holm adjustment across the four comparisons. Significance:
+\*p < 0.05, \*\*p < 0.01, \*\*\*p < 0.001, \*\*\*\*p < 0.0001; ns, p >= 0.05
+(adjusted p-values). These are exploratory pooled-cell tests: cells from the
+same culture are not independent biological replicates. This panel compares
+the stimulated endpoint and does not establish a difference in the DEX-induced
+change from baseline.
+
+```{r audit-tables}
+#| include: false
+
+write_csv(
+  step3_index,
+  file.path(OUTPUT_DIR, "GR_translocation_selected_Step3_files.csv")
+)
+write_csv(
+  condition_summary,
+  file.path(OUTPUT_DIR, "GR_translocation_condition_summary.csv")
+)
+write_csv(
+  cell_condition_summary,
+  file.path(OUTPUT_DIR, "GR_translocation_cell_condition_summary.csv")
+)
+write_csv(
+  image_data,
+  file.path(OUTPUT_DIR, "GR_translocation_image_field_medians.csv")
+)
+write_csv(
+  well_data,
+  file.path(OUTPUT_DIR, "GR_translocation_independent_well_values.csv")
+)
+write_csv(
+  within_construct_dex_tests,
+  file.path(OUTPUT_DIR, "exploratory_cell_level_within_construct_DEX_tests.csv")
+)
+write_csv(
+  cell_level_interaction_tests,
+  file.path(OUTPUT_DIR, "exploratory_cell_level_interaction_tests.csv")
+)
+write_csv(
+  cell_level_interaction_tests_vs_backbone_sensitivity,
+  file.path(
+    OUTPUT_DIR,
+    "sensitivity_cell_level_interaction_tests_DCLK1_vs_backbone.csv"
+  )
+)
+write_csv(
+  cell_level_condition_reference_tests,
+  file.path(
+    OUTPUT_DIR,
+    "exploratory_cell_level_condition_reference_tests.csv"
+  )
+)
+write_csv(
+  delta_summary,
+  file.path(OUTPUT_DIR, "exploratory_cell_level_DEX_delta_summary.csv")
+)
+write_csv(
+  backbone_plus_dex_tests,
+  file.path(OUTPUT_DIR, "exploratory_cell_level_plus_DEX_DCLK1_vs_backbone_tests.csv")
+)
+write_csv(
+  plus_dex_cells %>%
+    select(experiment_id, image_key, source_file, Object_ID,
+           construct_name, dex_name, gr_translocated_percent),
+  file.path(OUTPUT_DIR, "GR_translocation_plus_DEX_backbone_comparison_cells.csv")
+)
+```
